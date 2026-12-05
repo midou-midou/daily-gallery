@@ -1,0 +1,12 @@
+{
+  "name": "@daily-gallery/api",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Go API for Daily Gallery.",
+  "scripts": {
+    "format-check": "gofmt -l .",
+    "analyze": "go vet ./...",
+    "test": "go test ./...",
+    "build": "go build -trimpath -o ../../artifacts/api/server ./cmd/server"
+  }
+}

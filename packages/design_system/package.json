@@ -1,0 +1,11 @@
+{
+  "name": "@daily-gallery/design-system",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Shared Flutter tokens and components.",
+  "scripts": {
+    "format-check": "dart format --output=none --set-exit-if-changed .",
+    "analyze": "flutter analyze",
+    "test": "flutter test"
+  }
+}

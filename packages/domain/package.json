@@ -1,0 +1,11 @@
+{
+  "name": "@daily-gallery/domain",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Pure Dart models and policies.",
+  "scripts": {
+    "format-check": "dart format --output=none --set-exit-if-changed .",
+    "analyze": "dart analyze",
+    "test": "dart test"
+  }
+}

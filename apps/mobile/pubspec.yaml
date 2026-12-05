@@ -1,0 +1,34 @@
+name: daily_gallery_mobile
+description: Daily Gallery iOS and Android client.
+version: 0.1.0
+publish_to: none
+resolution: workspace
+
+environment:
+  sdk: ^3.13.0
+  flutter: ">=3.47.0"
+
+dependencies:
+  flutter:
+    sdk: flutter
+  daily_gallery_domain:
+    path: ../../packages/domain
+  daily_gallery_api_client:
+    path: ../../packages/api_client
+  daily_gallery_design_system:
+    path: ../../packages/design_system
+  flutter_map: ^8.2.2
+  flutter_secure_storage: ^9.2.4
+  app_links: ^6.3.2
+  crypto: ^3.0.6
+  http: ^1.5.0
+  latlong2: ^0.9.1
+  photo_manager: ^3.7.1
+  supabase_flutter: ^2.10.0
+  workmanager: ^0.9.0+3
+
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+  integration_test:
+    sdk: flutter

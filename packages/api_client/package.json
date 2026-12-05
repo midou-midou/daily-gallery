@@ -1,0 +1,11 @@
+{
+  "name": "@daily-gallery/api-client",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Pure Dart API client.",
+  "scripts": {
+    "format-check": "dart format --output=none --set-exit-if-changed .",
+    "analyze": "dart analyze",
+    "test": "dart test"
+  }
+}
