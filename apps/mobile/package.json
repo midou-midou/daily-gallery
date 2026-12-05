@@ -1,0 +1,14 @@
+{
+  "name": "@daily-gallery/mobile",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Flutter iOS/Android client.",
+  "scripts": {
+    "run:ios": "node ../../scripts/mobile.mjs run -d ios",
+    "run:android": "node ../../scripts/mobile.mjs run -d android",
+    "format-check": "dart format --output=none --set-exit-if-changed .",
+    "analyze": "flutter analyze",
+    "test": "flutter test",
+    "build:apk": "node ../../scripts/mobile.mjs build apk --debug"
+  }
+}

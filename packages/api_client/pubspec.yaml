@@ -1,0 +1,16 @@
+name: daily_gallery_api_client
+description: Pure Dart HTTP client for the Daily Gallery API. No Flutter, no platform plugins.
+version: 0.1.0
+publish_to: none
+resolution: workspace
+
+environment:
+  sdk: ^3.13.0
+
+dependencies:
+  daily_gallery_domain:
+    path: ../domain
+  http: ^1.5.0
+
+dev_dependencies:
+  test: ^1.26.0

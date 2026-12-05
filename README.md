@@ -191,6 +191,31 @@ The mobile app never sends a bearer token to the registration endpoints, and the
 API never returns a session from them: registration is accepted (202) with a
 receipt, and the six-digit email code is verified through the Auth gateway.
 
+### Local profile and sharing controls
+
+The current local API exposes the account/profile and sharing-control contract
+used by the Flutter client:
+
+```
+GET    /v1/health
+POST   /v1/auth/dev-login             {"email":"alice@example.com"} | {"token":"dev-alice"}
+GET    /v1/me/bootstrap               Authorization: Bearer dev-alice
+POST   /v1/auth/logout
+GET    /v1/spaces                     POST /v1/spaces
+GET    /v1/spaces/:id/members
+GET    /v1/spaces/:id/sharing         PATCH /v1/spaces/:id/sharing
+GET    /v1/spaces/:id/invite          POST /v1/spaces/:id/invite/reset
+POST   /v1/memberships/join
+GET    /v1/spaces/:id/photos
+GET    /v1/spaces/:id/map-photos
+```
+
+`dev-alice` and `dev-bob` are deterministic local tokens for two isolated demo
+accounts. `GET /v1/me/bootstrap` returns `user.id`, `user.display_name` and
+`user.email` with `Cache-Control: no-store`; the Flutter profile page and API
+client are tested against that live response.
+
+
 `/auth/v1` is served by the Go gateway, which forwards only `verify`, `token`
 (refresh grant only), `logout`, `user`, `settings` and JWKS. `POST /auth/v1/otp`
 is handled by the gateway: confirmed addresses get a sign-in code, unconfirmed
