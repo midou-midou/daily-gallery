@@ -44,11 +44,11 @@
     if (!normalized) {
       return { valid: false, code: 'REQUIRED', message: '请输入邮箱地址', normalized };
     }
-    if (normalized.length > 254) {
-      return { valid: false, code: 'EMAIL_TOO_LONG', message: '邮箱长度不能超过254个字符', normalized };
-    }
     if (/[^\x20-\x7E]/.test(normalized) || /\s/.test(normalized)) {
       return { valid: false, code: 'INVALID_EMAIL', message: '请输入有效邮箱地址', normalized };
+    }
+    if (normalized.length > 254) {
+      return { valid: false, code: 'EMAIL_TOO_LONG', message: '邮箱长度不能超过254个字符', normalized };
     }
     const parts = normalized.split('@');
     if (parts.length !== 2) {
@@ -87,13 +87,15 @@
       };
     }
     const graphemes = splitGraphemes(normalized);
-    // Reject lone ZWJ/ZWNJ/VS16 clusters without visible base
-    const hasIsolatedInvisible = graphemes.some((g) => /^[\u200C\u200D\uFE0E\uFE0F]+$/.test(g));
+    // Reject lone ZWJ/ZWNJ/VS16 or standalone combining marks without a visible base character
+    const hasIsolatedInvisible = graphemes.some(
+      (g) => /^[\u200C\u200D\uFE0E\uFE0F]+$/.test(g) || /^\p{M}+$/u.test(g)
+    );
     if (hasIsolatedInvisible) {
       return {
         valid: false,
         code: 'INVALID_USERNAME',
-        message: '用户名不能包含孤立的不可见字符',
+        message: '用户名不能包含换行或控制字符',
         normalized,
         count: graphemes.length,
       };
@@ -142,6 +144,15 @@
     return { valid: true, code: null, message: '', codePoints, bytes };
   }
 
+  function validateLoginPassword(raw) {
+    // FR-009: Login password is checked verbatim; do NOT apply new-password length rules or trim
+    const value = String(raw ?? '');
+    if (value.length === 0) {
+      return { valid: false, code: 'REQUIRED', message: '请输入密码' };
+    }
+    return { valid: true, code: null, message: '' };
+  }
+
   function validatePasswordConfirmation(rawConfirm, rawPassword) {
     const confirm = String(rawConfirm ?? '');
     const pwd = String(rawPassword ?? '');
@@ -154,12 +165,18 @@
     return { valid: true, code: null, message: '' };
   }
 
-  global.RegistrationValidator = {
+  const api = {
     validateEmail,
     validateUsername,
     validatePassword,
+    validateLoginPassword,
     validatePasswordConfirmation,
     splitGraphemes,
     utf8ByteLength,
   };
-})(window);
+
+  global.RegistrationValidator = api;
+  if (typeof module !== 'undefined' && module.exports) {
+    module.exports = api;
+  }
+})(typeof window !== 'undefined' ? window : globalThis);

@@ -15,10 +15,10 @@
           <span class="brand-dot"></span>
           <div>
             <h1>Daily Gallery</h1>
-            <p>可运行原型 · Spec 001 + 002</p>
+            <p>可运行原型 · Spec 001 + 002 + 003</p>
           </div>
         </div>
-        <span class="spec-badge">v2.1 规范对齐</span>
+        <span class="spec-badge">v2.2 规范对齐</span>
       </div>
 
       <section class="inspector-section">
@@ -26,14 +26,16 @@
         <div class="inspector-chips" id="nav-quick-chips">
           <button type="button" class="chip-btn active" data-goto="timeline">时间线主页</button>
           <button type="button" class="chip-btn" data-goto="map">地球页 (Lv.19)</button>
-          <button type="button" class="chip-btn" data-goto="login">验证码登录</button>
-          <button type="button" class="chip-btn" data-goto="register">邮箱密码注册</button>
-          <button type="button" class="chip-btn" data-goto="verify">注册邮箱确认</button>
+          <button type="button" class="chip-btn" data-goto="profile">我的页面</button>
+          <button type="button" class="chip-btn" data-goto="login">邮箱密码登录</button>
+          <button type="button" class="chip-btn" data-goto="register">邮箱注册</button>
+          <button type="button" class="chip-btn" data-goto="register_result">注册完成页</button>
         </div>
       </section>
 
       <section class="inspector-section">
-        <h2>当前体验角色</h2>
+        <h2>当前体验角色与会话</h2>
+        <div class="sim-clock" id="sim-session-status">已登录：林夏（linxia@dailygallery.app）</div>
         <div class="role-toggle" id="role-switcher">
           <button type="button" class="role-btn active" data-role="owner">
             <strong>林夏</strong>
@@ -48,7 +50,23 @@
       </section>
 
       <section class="inspector-section">
-        <h2>时间与边界模拟</h2>
+        <h2>注册与我的状态模拟</h2>
+        <div class="inspector-sublabel">「我的」个人信息读取态</div>
+        <div class="inspector-chips">
+          <button type="button" class="chip-btn active" data-profile-state="success">正常</button>
+          <button type="button" class="chip-btn" data-profile-state="loading">加载中</button>
+          <button type="button" class="chip-btn" data-profile-state="error">读取失败</button>
+        </div>
+        <div class="inspector-sublabel" style="margin-top:4px;">注册提交结果模拟（零验证邮件）</div>
+        <div class="inspector-chips">
+          <button type="button" class="chip-btn active" data-reg-outcome="normal">正常完成</button>
+          <button type="button" class="chip-btn" data-reg-outcome="timeout_unknown">超时未知</button>
+          <button type="button" class="chip-btn" data-reg-outcome="profile_failed">资料失败</button>
+        </div>
+      </section>
+
+      <section class="inspector-section">
+        <h2>时间与生命周期模拟</h2>
         <div class="inspector-actions">
           <button type="button" class="sim-btn" id="btn-sim-24h">
             <span>快进 +24 小时</span>
@@ -57,6 +75,10 @@
           <button type="button" class="sim-btn" id="btn-sim-168h">
             <span>快进 +7 天 (168h)</span>
             <small>验证到期自动移除</small>
+          </button>
+          <button type="button" class="sim-btn" id="btn-sim-restart">
+            <span>模拟应用重启</span>
+            <small>检验退出态与清空密码</small>
           </button>
           <button type="button" class="sim-btn" id="btn-sim-reset">
             <span>重置演示数据</span>
@@ -82,7 +104,11 @@
             <input type="checkbox" id="sim-offline" />
           </label>
           <label class="toggle-row">
-            <span>大字号模式（适老化校验）</span>
+            <span>长用户名与长邮箱（我的页滚动校验）</span>
+            <input type="checkbox" id="sim-profile-long" />
+          </label>
+          <label class="toggle-row">
+            <span>大字号模式（200% 无障碍校验）</span>
             <input type="checkbox" id="sim-large-text" />
           </label>
         </div>
