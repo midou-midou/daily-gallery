@@ -1,0 +1,40 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 1000">
+  <defs>
+    <linearGradient id="sky" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#87B2CE"/>
+      <stop offset="38%" stop-color="#D2DCE4"/>
+      <stop offset="68%" stop-color="#F6D6B0"/>
+      <stop offset="100%" stop-color="#EEA274"/>
+    </linearGradient>
+    <linearGradient id="sea" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#D7A78A"/>
+      <stop offset="30%" stop-color="#7B93A8"/>
+      <stop offset="100%" stop-color="#354D61"/>
+    </linearGradient>
+    <radialGradient id="sun" cx="62%" cy="52%" r="28%">
+      <stop offset="0%" stop-color="#FFF9EB" stop-opacity="0.96"/>
+      <stop offset="35%" stop-color="#FCE0A6" stop-opacity="0.65"/>
+      <stop offset="100%" stop-color="#F4B27E" stop-opacity="0"/>
+    </radialGradient>
+    <filter id="grain"><feTurbulence type="fractalNoise" baseFrequency="0.72" numOctaves="2" stitchTiles="stitch"/><feColorMatrix type="saturate" values="0"/><feComponentTransfer><feFuncA type="linear" slope="0.06"/></feComponentTransfer><feBlend in="SourceGraphic" mode="multiply"/></filter>
+  </defs>
+  <rect width="800" height="580" fill="url(#sky)"/>
+  <rect width="800" height="580" fill="url(#sun)"/>
+  <circle cx="496" cy="520" r="46" fill="#FFF7E2" opacity="0.95"/>
+  <path d="M0 578 Q220 546 420 562 T800 554 L800 590 L0 590 Z" fill="#8C8994" opacity="0.55"/>
+  <rect y="576" width="800" height="424" fill="url(#sea)"/>
+  <ellipse cx="496" cy="612" rx="110" ry="14" fill="#FBE0B4" opacity="0.58"/>
+  <ellipse cx="496" cy="660" rx="76" ry="10" fill="#F6C892" opacity="0.42"/>
+  <ellipse cx="496" cy="720" rx="52" ry="7" fill="#F2B981" opacity="0.32"/>
+  <path d="M0 780 Q280 765 560 795 T800 785 L800 1000 L0 1000 Z" fill="#273645" opacity="0.45"/>
+  <path d="M0 845 L800 818 L800 1000 L0 1000 Z" fill="#3D3834"/>
+  <path d="M0 845 L800 818" stroke="#E8D8C6" stroke-width="4" opacity="0.65"/>
+  <g stroke="#221F1D" stroke-width="3" opacity="0.75">
+    <line x1="0" y1="812" x2="800" y2="786"/>
+    <line x1="120" y1="808" x2="120" y2="852"/>
+    <line x1="340" y1="801" x2="340" y2="844"/>
+    <line x1="560" y1="794" x2="560" y2="836"/>
+    <line x1="740" y1="788" x2="740" y2="830"/>
+  </g>
+  <rect width="800" height="1000" fill="transparent" filter="url(#grain)"/>
+</svg>

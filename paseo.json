@@ -1,0 +1,21 @@
+{
+  "worktree": {
+    "setup": "make bootstrap"
+  },
+  "scripts": {
+    "setup": {
+      "command": "make bootstrap"
+    }
+  },
+  "metadataGeneration": {
+    "branchName": {
+      "instructions": "按照commitlint规范创建分支名"
+    },
+    "commitMessage": {
+      "instructions": "使用带完整改动描述的信息"
+    },
+    "pullRequest": {
+      "instructions": "要写出这次的PR是功能合并，还是修改bug。且要有完整的摘要"
+    }
+  }
+}

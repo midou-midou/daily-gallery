@@ -1,0 +1,6 @@
+packages:
+  - apps/api
+  - apps/mobile
+  - packages/domain
+  - packages/api_client
+  - packages/design_system

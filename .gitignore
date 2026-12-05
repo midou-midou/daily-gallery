@@ -1,0 +1,50 @@
+# OS / editor
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/
+
+# Local toolchain installs (never committed)
+.tools/
+
+# Node / pnpm
+node_modules/
+.pnpm-store/
+*.log
+
+# Python
+__pycache__/
+*.pyc
+
+# Dart / Flutter
+.dart_tool/
+.packages
+build/
+coverage/
+.flutter-plugins
+.flutter-plugins-dependencies
+*.iml
+
+# Generated artifacts
+artifacts/
+dist/
+
+# Secrets and local configuration
+.env
+.env.*
+!.env.example
+*.jks
+*.keystore
+apps/mobile/android/key.properties
+apps/mobile/android/local.properties
+apps/mobile/ios/Pods/
+apps/mobile/ios/.symlinks/
+apps/mobile/ios/Flutter/Flutter.framework
+apps/mobile/ios/Flutter/Flutter.podspec
+
+# Supabase local state
+supabase/.temp/
+.supabase/
+
+# Test / validation local output
+validation/local/

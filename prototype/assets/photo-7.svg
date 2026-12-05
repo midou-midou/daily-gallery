@@ -1,0 +1,34 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 1000">
+  <defs>
+    <linearGradient id="duskSky" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#3E5879"/>
+      <stop offset="42%" stop-color="#8B7E96"/>
+      <stop offset="74%" stop-color="#E5A287"/>
+      <stop offset="100%" stop-color="#F7CF9C"/>
+    </linearGradient>
+    <linearGradient id="harbor" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#C29182"/>
+      <stop offset="100%" stop-color="#47536A"/>
+    </linearGradient>
+  </defs>
+  <rect width="800" height="630" fill="url(#duskSky)"/>
+  <!-- Soft clouds -->
+  <ellipse cx="220" cy="340" rx="190" ry="24" fill="#F8C8A6" opacity="0.38"/>
+  <ellipse cx="560" cy="410" rx="220" ry="20" fill="#FBE0BD" opacity="0.45"/>
+  <rect y="620" width="800" height="380" fill="url(#harbor)"/>
+  <!-- Distant skyline -->
+  <path d="M0 622 L0 560 L65 560 L65 520 L110 520 L110 570 L180 570 L180 495 L230 495 L230 565 L340 565 L340 540 L390 540 L390 580 L510 580 L510 515 L560 515 L560 555 L640 555 L640 535 L710 535 L710 575 L800 575 L800 622 Z" fill="#464458" opacity="0.72"/>
+  <!-- Foreground warm rooftop terrace -->
+  <path d="M0 730 L260 760 L260 1000 L0 1000 Z" fill="#2A2933"/>
+  <path d="M560 770 L800 715 L800 1000 L560 1000 Z" fill="#25242E"/>
+  <rect y="835" width="800" height="165" fill="#1E1D24"/>
+  <!-- Warm glowing windows -->
+  <g fill="#FAD38C" opacity="0.88">
+    <rect x="44" y="790" width="22" height="30" rx="2"/>
+    <rect x="86" y="796" width="22" height="30" rx="2"/>
+    <rect x="148" y="804" width="22" height="30" rx="2"/>
+    <rect x="640" y="786" width="24" height="34" rx="2"/>
+    <rect x="690" y="776" width="24" height="34" rx="2"/>
+    <rect x="740" y="766" width="24" height="34" rx="2"/>
+  </g>
+</svg>

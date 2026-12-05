@@ -1,0 +1,41 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 1000">
+  <defs>
+    <linearGradient id="wall" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#F4EFE6"/>
+      <stop offset="100%" stop-color="#DDD2C2"/>
+    </linearGradient>
+    <linearGradient id="glass" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#D7ECE8"/>
+      <stop offset="100%" stop-color="#F6E9CE"/>
+    </linearGradient>
+    <linearGradient id="sunbeam" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#FFFDF5" stop-opacity="0.58"/>
+      <stop offset="100%" stop-color="#FFFDF5" stop-opacity="0"/>
+    </linearGradient>
+  </defs>
+  <rect width="800" height="1000" fill="url(#wall)"/>
+  <!-- Arched Window -->
+  <path d="M150 760 L150 310 A250 250 0 0 1 650 310 L650 760 Z" fill="url(#glass)"/>
+  <!-- Greenery Silhouettes inside window -->
+  <circle cx="290" cy="490" r="130" fill="#6D8F6E" opacity="0.72"/>
+  <circle cx="480" cy="420" r="145" fill="#4F7454" opacity="0.78"/>
+  <circle cx="560" cy="590" r="120" fill="#82A37B" opacity="0.7"/>
+  <circle cx="260" cy="640" r="110" fill="#3D5E44" opacity="0.8"/>
+  <!-- Window mullions -->
+  <g stroke="#3A3530" stroke-width="10" fill="none">
+    <path d="M150 760 L150 310 A250 250 0 0 1 650 310 L650 760 Z"/>
+    <line x1="400" y1="60" x2="400" y2="760"/>
+    <line x1="150" y1="330" x2="650" y2="330"/>
+    <line x1="150" y1="545" x2="650" y2="545"/>
+  </g>
+  <!-- Floor & Sunbeam -->
+  <rect y="760" width="800" height="240" fill="#C7B6A1"/>
+  <polygon points="150,760 650,760 800,1000 320,1000" fill="url(#sunbeam)"/>
+  <!-- Terracotta Planter -->
+  <path d="M210 770 L320 770 L304 890 L226 890 Z" fill="#B56A48"/>
+  <ellipse cx="265" cy="770" rx="56" ry="12" fill="#9A5638"/>
+  <path d="M265 770 Q215 680 185 620 M265 770 Q268 660 280 580 M265 770 Q315 690 345 645" stroke="#3B5B41" stroke-width="8" stroke-linecap="round" fill="none"/>
+  <ellipse cx="185" cy="615" rx="34" ry="18" transform="rotate(-25 185 615)" fill="#4B6E51"/>
+  <ellipse cx="282" cy="575" rx="38" ry="20" transform="rotate(14 282 575)" fill="#5E8361"/>
+  <ellipse cx="348" cy="642" rx="32" ry="16" transform="rotate(28 348 642)" fill="#44654A"/>
+</svg>

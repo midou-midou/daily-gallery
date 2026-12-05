@@ -1,0 +1,42 @@
+{
+  "name": "daily-gallery",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Daily Gallery: private weekly photo timeline and map space.",
+  "packageManager": "pnpm@11.3.0",
+  "engines": {
+    "node": ">=24.0.0 <25",
+    "pnpm": "11.3.0"
+  },
+  "volta": {
+    "node": "24.22.2",
+    "pnpm": "11.3.0"
+  },
+  "scripts": {
+    "check-tools": "node scripts/check-tools.mjs",
+    "bootstrap": "node scripts/bootstrap.mjs",
+    "format-check": "node scripts/workspace.mjs format-check",
+    "analyze": "node scripts/workspace.mjs analyze",
+    "test": "node scripts/workspace.mjs test",
+    "test:race": "node scripts/workspace.mjs test-race",
+    "test:integration": "node scripts/test-integration.mjs",
+    "test:build": "node scripts/test-build.mjs",
+    "registration:e2e": "node scripts/registration-e2e.mjs",
+    "migrate": "node scripts/workspace.mjs migrate",
+    "build": "node scripts/workspace.mjs build",
+    "image:build": "node scripts/image.mjs build",
+    "container:smoke": "node scripts/image.mjs smoke",
+    "build:ios": "node scripts/build.mjs --ios",
+    "build:android": "node scripts/build.mjs --android",
+    "clean": "node scripts/workspace.mjs clean",
+    "dev:api": "node scripts/workspace.mjs dev-api",
+    "fixtures": "node scripts/workspace.mjs fixtures --package=api",
+    "services:up": "node scripts/services.mjs up",
+    "services:down": "node scripts/services.mjs down",
+    "db:reset": "node scripts/services.mjs reset",
+    "verify-workspace": "node scripts/verify-workspace.mjs"
+  },
+  "devDependencies": {
+    "supabase": "2.122.0"
+  }
+}

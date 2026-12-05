@@ -1,0 +1,136 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, viewport-fit=cover" />
+  <title>Daily Gallery — 可交互原型</title>
+  <link rel="stylesheet" href="./styles.css" />
+</head>
+<body>
+  <div id="prototype-shell" class="prototype-shell">
+    <!-- Left / Desktop Prototype Controls (Hidden automatically on mobile viewport <= 560px) -->
+    <aside id="proto-inspector" class="proto-inspector" aria-label="原型演示控制面板">
+      <div class="inspector-header">
+        <div class="inspector-brand">
+          <span class="brand-dot"></span>
+          <div>
+            <h1>Daily Gallery</h1>
+            <p>可运行原型 · Spec 001 + 002</p>
+          </div>
+        </div>
+        <span class="spec-badge">v2.1 规范对齐</span>
+      </div>
+
+      <section class="inspector-section">
+        <h2>快速跳转视图</h2>
+        <div class="inspector-chips" id="nav-quick-chips">
+          <button type="button" class="chip-btn active" data-goto="timeline">时间线主页</button>
+          <button type="button" class="chip-btn" data-goto="map">地球页 (Lv.19)</button>
+          <button type="button" class="chip-btn" data-goto="login">验证码登录</button>
+          <button type="button" class="chip-btn" data-goto="register">邮箱密码注册</button>
+          <button type="button" class="chip-btn" data-goto="verify">注册邮箱确认</button>
+        </div>
+      </section>
+
+      <section class="inspector-section">
+        <h2>当前体验角色</h2>
+        <div class="role-toggle" id="role-switcher">
+          <button type="button" class="role-btn active" data-role="owner">
+            <strong>林夏</strong>
+            <span>空间创建者</span>
+          </button>
+          <button type="button" class="role-btn" data-role="member">
+            <strong>陈屿</strong>
+            <span>普通成员</span>
+          </button>
+        </div>
+        <p class="inspector-hint" id="role-hint">创建者可重置邀请，但首版不可直接退出自建空间；仅可编辑本人照片位置。</p>
+      </section>
+
+      <section class="inspector-section">
+        <h2>时间与边界模拟</h2>
+        <div class="inspector-actions">
+          <button type="button" class="sim-btn" id="btn-sim-24h">
+            <span>快进 +24 小时</span>
+            <small>释放每日分享名额</small>
+          </button>
+          <button type="button" class="sim-btn" id="btn-sim-168h">
+            <span>快进 +7 天 (168h)</span>
+            <small>验证到期自动移除</small>
+          </button>
+          <button type="button" class="sim-btn" id="btn-sim-reset">
+            <span>重置演示数据</span>
+            <small>恢复初始 7 天样本</small>
+          </button>
+        </div>
+        <div class="sim-clock" id="sim-clock-display">模拟当前时间：2026-12-05 16:00</div>
+      </section>
+
+      <section class="inspector-section">
+        <h2>异常与无障碍状态</h2>
+        <div class="toggle-list">
+          <label class="toggle-row">
+            <span>空空间状态（0 张有效照片）</span>
+            <input type="checkbox" id="sim-empty-space" />
+          </label>
+          <label class="toggle-row">
+            <span>模拟地图瓦片加载失败</span>
+            <input type="checkbox" id="sim-map-error" />
+          </label>
+          <label class="toggle-row">
+            <span>模拟手机离线 / 后台受限</span>
+            <input type="checkbox" id="sim-offline" />
+          </label>
+          <label class="toggle-row">
+            <span>大字号模式（适老化校验）</span>
+            <input type="checkbox" id="sim-large-text" />
+          </label>
+        </div>
+      </section>
+
+      <section class="inspector-section tokens-preview">
+        <h2>设计规范 Token</h2>
+        <div class="token-swatches">
+          <div class="swatch"><span style="background:#FAFAFA;border:1px solid #E5E5E5"></span>#FAFAFA</div>
+          <div class="swatch"><span style="background:#171717"></span>#171717</div>
+          <div class="swatch"><span style="background:#737373"></span>#737373</div>
+          <div class="swatch"><span style="background:#F4D92C"></span>#F4D92C 仅点位</div>
+        </div>
+      </section>
+    </aside>
+
+    <!-- Mobile App Device Stage -->
+    <main class="device-stage">
+      <div id="app-frame" class="app-frame" role="application" aria-label="Daily Gallery 移动应用原型">
+        <!-- Simulated Safe Area / Status Bar -->
+        <div id="status-bar" class="status-bar" aria-hidden="true">
+          <span class="status-time" id="status-time">16:00</span>
+          <div class="status-notch"></div>
+          <div class="status-icons">
+            <span id="status-offline-badge" class="status-offline-pill hidden">离线</span>
+            <svg width="16" height="11" viewBox="0 0 16 11" fill="none"><path d="M1 8.5h2v2H1v-2zm3.5-2h2v4h-2v-4zm3.5-2.5h2v6.5H8V4zm3.5-3h2v9.5h-2V1z" fill="currentColor"/></svg>
+            <svg width="22" height="11" viewBox="0 0 22 11" fill="none"><rect x="0.75" y="0.75" width="17.5" height="9.5" rx="2.5" stroke="currentColor" stroke-width="1.2"/><rect x="2.5" y="2.5" width="12.5" height="6" rx="1" fill="currentColor"/><path d="M19.5 3.5v4a1.5 1.5 0 0 0 0-4z" fill="currentColor"/></svg>
+          </div>
+        </div>
+
+        <!-- Screen Mount Container -->
+        <div id="screen-root" class="screen-root"></div>
+
+        <!-- Modal / Bottom Sheet Portal -->
+        <div id="sheet-portal" class="sheet-portal hidden" aria-modal="true" role="dialog"></div>
+
+        <!-- Toast Feedback -->
+        <div id="toast-container" class="toast-container" aria-live="polite"></div>
+
+        <!-- Home Indicator Safe Area -->
+        <div class="home-indicator" aria-hidden="true"><span></span></div>
+      </div>
+    </main>
+  </div>
+
+  <script src="./data.js"></script>
+  <script src="./validation.js"></script>
+  <script src="./globe.js"></script>
+  <script src="./app.js"></script>
+</body>
+</html>

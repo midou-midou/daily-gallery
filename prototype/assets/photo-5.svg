@@ -1,0 +1,37 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 1000">
+  <defs>
+    <linearGradient id="dawnSky" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#9EB8C7"/>
+      <stop offset="48%" stop-color="#D7E2E5"/>
+      <stop offset="100%" stop-color="#F2E4D4"/>
+    </linearGradient>
+    <linearGradient id="lake" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#DCE4E6"/>
+      <stop offset="45%" stop-color="#9CB3BE"/>
+      <stop offset="100%" stop-color="#5A727F"/>
+    </linearGradient>
+    <linearGradient id="mist" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#FFFFFF" stop-opacity="0"/>
+      <stop offset="50%" stop-color="#FFFFFF" stop-opacity="0.52"/>
+      <stop offset="100%" stop-color="#FFFFFF" stop-opacity="0"/>
+    </linearGradient>
+  </defs>
+  <rect width="800" height="540" fill="url(#dawnSky)"/>
+  <path d="M-20 460 L140 310 L290 420 L480 250 L680 390 L820 320 L820 560 L-20 560 Z" fill="#8199A5" opacity="0.62"/>
+  <path d="M-20 505 L180 395 L350 470 L560 355 L740 455 L820 420 L820 560 L-20 560 Z" fill="#516873" opacity="0.82"/>
+  <rect y="538" width="800" height="462" fill="url(#lake)"/>
+  <path d="M-20 565 L180 655 L350 595 L560 695 L740 610 L820 635 L820 538 L-20 538 Z" fill="#4C6470" opacity="0.34"/>
+  <rect y="485" width="800" height="120" fill="url(#mist)"/>
+  <!-- Wooden Pier -->
+  <polygon points="330,1000 378,660 426,660 510,1000" fill="#6F5947"/>
+  <g stroke="#4E3D30" stroke-width="3" opacity="0.65">
+    <line x1="373" y1="690" x2="434" y2="690"/>
+    <line x1="367" y1="730" x2="444" y2="730"/>
+    <line x1="360" y1="775" x2="456" y2="775"/>
+    <line x1="351" y1="830" x2="470" y2="830"/>
+    <line x1="341" y1="895" x2="486" y2="895"/>
+    <line x1="333" y1="955" x2="500" y2="955"/>
+  </g>
+  <rect x="374" y="646" width="8" height="22" rx="2" fill="#46362A"/>
+  <rect x="422" y="646" width="8" height="22" rx="2" fill="#46362A"/>
+</svg>

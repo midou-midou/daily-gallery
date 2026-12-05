@@ -1,0 +1,13 @@
+name: daily_gallery_workspace
+publish_to: none
+
+environment:
+  sdk: ^3.13.0
+
+# Dart pub workspace. Members opt in with `resolution: workspace`.
+# The API is a Go module (apps/api/go.mod) and is deliberately not a member.
+workspace:
+  - apps/mobile
+  - packages/domain
+  - packages/api_client
+  - packages/design_system
