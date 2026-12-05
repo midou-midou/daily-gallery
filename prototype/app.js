@@ -1,12 +1,15 @@
 /* ==========================================================================
    Daily Gallery — Interactive Prototype Controller
-   Implements Spec 001 (Timeline, Full-Screen Map, 24h/168h Share, Spaces/Invites)
-   and Spec 002 (Email+Password Registration, Field Validation, OTP Confirmation)
+   Implements:
+   - Spec 001 (Timeline, Full-Screen 3D Globe/Lv.19 Map, 24h/168h Share, Spaces)
+   - Spec 002 (No-Email Registration + Email/Password Login, Recovery & Privacy)
+   - Spec 003 (Profile Page: Read-Only Info, Local Sign-Out, App Software Info)
    ========================================================================== */
 
 (function () {
   const {
     HOUR_MS,
+    APP_INFO,
     USERS,
     DEVICE_ALBUMS,
     DEVICE_LIBRARY,
@@ -38,8 +41,13 @@
   let activeGlobe = null;
   let activePickerGlobe = null;
 
-  let registerEphemeral = null; // Reset whenever leaving RegisterScreen
-  let verifyTimerId = null;
+  // In-memory only auth form states; cleared immediately on screen leave/sign-out (Spec 002 FR-013)
+  let loginEphemeral = null;
+  let registerEphemeral = null;
+  // Return target when opening "我的" from Timeline, Map, or Space Selector (Spec 003 FR-001)
+  let profileReturnContext = null;
+  let signingOutInFlight = false;
+  let profileRetryTimerId = null;
 
   const screenRoot = document.getElementById('screen-root');
   const sheetPortal = document.getElementById('sheet-portal');
@@ -71,6 +79,11 @@
     refresh: `<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="23 4 23 10 17 10"/><path d="M20.5 15a9 9 0 1 1-2.2-9.5L23 10"/></svg>`,
     back: `<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="m15 18-6-6 6-6"/></svg>`,
     minus: `<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><line x1="5" y1="12" x2="19" y2="12"/></svg>`,
+    user: `<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="8" r="4"/><path d="M4.5 20.5a7.5 7.5 0 0 1 15 0"/></svg>`,
+    logOut: `<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><polyline points="16 17 21 12 16 7"/><line x1="21" y1="12" x2="9" y2="12"/></svg>`,
+    chevronRight: `<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="m9 18 6-6-6-6"/></svg>`,
+    checkCircle: `<svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9.5"/><polyline points="8.5 12.5 11 15 16 9.5"/></svg>`,
+    info: `<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9.5"/><line x1="12" y1="16" x2="12" y2="12"/><line x1="12" y1="8" x2="12.01" y2="8"/></svg>`,
   };
 
   /* ------------------------------------------------------------------------
@@ -86,22 +99,34 @@
       .replace(/'/g, '&#39;');
   }
 
+  function getInitialFromName(name) {
+    const graphemes = V.splitGraphemes(String(name || '').trim());
+    if (!graphemes.length) return '我';
+    const first = graphemes[0];
+    return /^[a-z]$/.test(first) ? first.toUpperCase() : first;
+  }
+
   function getCurrentUser() {
-    return USERS[state.activeRole] || USERS.owner;
+    if (!state.auth.loggedIn || !state.auth.currentUserId) return null;
+    return state.accounts.find((a) => a.id === state.auth.currentUserId) || null;
   }
 
   function getUserById(id) {
+    const fromAccounts = state.accounts.find((a) => a.id === id);
+    if (fromAccounts) return fromAccounts;
     return Object.values(USERS).find((u) => u.id === id) || {
       id,
       name: '新成员',
       initial: '新',
+      email: '',
       avatarClass: 'alt-2',
     };
   }
 
   function getAccessibleSpaces() {
-    const uid = getCurrentUser().id;
-    return state.spaces.filter((sp) => sp.members.includes(uid));
+    const user = getCurrentUser();
+    if (!user) return [];
+    return state.spaces.filter((sp) => sp.members.includes(user.id));
   }
 
   function getActiveSpace() {
@@ -207,16 +232,24 @@
       .filter(Boolean);
   }
 
+  let activeToastTimer = null;
+
   function showToast(message) {
+    if (activeToastTimer) {
+      clearTimeout(activeToastTimer);
+      activeToastTimer = null;
+    }
+    toastContainer.innerHTML = '';
     const el = document.createElement('div');
     el.className = 'toast';
     el.textContent = message;
     toastContainer.appendChild(el);
-    setTimeout(() => {
+    activeToastTimer = setTimeout(() => {
       el.style.opacity = '0';
       el.style.transition = 'opacity 0.2s ease';
       setTimeout(() => el.remove(), 220);
-    }, 2600);
+      activeToastTimer = null;
+    }, 2400);
   }
 
   function destroyActiveGlobe() {
@@ -324,151 +357,456 @@
   }
 
   /* ------------------------------------------------------------------------
-     Navigation
+     Navigation, Auth Guard & Profile Return Context (Spec 002 & Spec 003)
      ------------------------------------------------------------------------ */
 
-  function navigateTo(view) {
-    // Leaving register screen MUST wipe passwords from memory (FR-013)
+  function isProtectedView(view) {
+    return view === 'timeline' || view === 'map' || view === 'profile';
+  }
+
+  function clearEphemeralAuthSecrets() {
+    loginEphemeral = null;
+    registerEphemeral = null;
+  }
+
+  function clearProfileRetryTimer() {
+    if (profileRetryTimerId) {
+      clearTimeout(profileRetryTimerId);
+      profileRetryTimerId = null;
+    }
+  }
+
+  function navigateTo(view, options = {}) {
+    // Leaving login or register screen MUST wipe passwords from memory (Spec 002 FR-013)
+    if (state.currentView === 'login' && view !== 'login') {
+      loginEphemeral = null;
+    }
     if (state.currentView === 'register' && view !== 'register') {
       registerEphemeral = null;
     }
-    if (verifyTimerId && view !== 'verify') {
-      clearInterval(verifyTimerId);
-      verifyTimerId = null;
+    if (state.currentView === 'profile' && view !== 'profile') {
+      clearProfileRetryTimer();
     }
     if (state.currentView === 'map' && view !== 'map') {
+      if (activeGlobe) {
+        mapCamera.lat = activeGlobe.camera.lat;
+        mapCamera.lng = activeGlobe.camera.lng;
+        mapCamera.zoom = activeGlobe.camera.zoom;
+        mapCamera.pitch = activeGlobe.camera.pitch;
+        mapCamera.heading = activeGlobe.camera.heading;
+      }
       destroyActiveGlobe();
     }
+
+    // Spec 003 US1-4 & FR-002 & FR-005: Unauthenticated access to protected pages redirects to login
+    if (!state.auth.loggedIn && isProtectedView(view)) {
+      closeSheet();
+      state.currentView = 'login';
+      if (!options.silentGuard) {
+        const label = view === 'profile' ? '「我的」页面' : '空间内容';
+        showToast(`未登录状态无法访问${label}，请先登录`);
+      }
+      syncInspectorUI();
+      render();
+      return;
+    }
+
     closeSheet();
     state.currentView = view;
     syncInspectorUI();
     render();
   }
 
+  function openProfileFrom(source) {
+    if (!state.auth.loggedIn) {
+      navigateTo('profile');
+      return;
+    }
+    const scrollEl = screenRoot.querySelector('.timeline-scroll');
+    const prevView = source && source.view ? source.view : (state.currentView === 'map' ? 'map' : 'timeline');
+    if (state.currentView === 'map' && activeGlobe) {
+      mapCamera.lat = activeGlobe.camera.lat;
+      mapCamera.lng = activeGlobe.camera.lng;
+      mapCamera.zoom = activeGlobe.camera.zoom;
+      mapCamera.pitch = activeGlobe.camera.pitch;
+      mapCamera.heading = activeGlobe.camera.heading;
+    }
+    profileReturnContext = {
+      view: prevView,
+      spaceId: state.activeSpaceId,
+      reopenSpaces: Boolean(source && source.reopenSpaces),
+      timelineScrollTop: scrollEl ? scrollEl.scrollTop : 0,
+      mapCameraSnapshot: { ...mapCamera },
+    };
+    navigateTo('profile');
+  }
+
+  function closeProfile() {
+    if (!state.auth.loggedIn) {
+      profileReturnContext = null;
+      navigateTo('login', { silentGuard: true });
+      return;
+    }
+    const ctx = profileReturnContext;
+    profileReturnContext = null;
+    if (!ctx) {
+      navigateTo('timeline');
+      return;
+    }
+    if (ctx.spaceId && getAccessibleSpaces().some((s) => s.id === ctx.spaceId)) {
+      state.activeSpaceId = ctx.spaceId;
+    }
+    if (ctx.view === 'map' && ctx.mapCameraSnapshot) {
+      Object.assign(mapCamera, ctx.mapCameraSnapshot);
+    }
+    const targetView = ctx.view === 'map' ? 'map' : 'timeline';
+    navigateTo(targetView);
+    if (targetView === 'timeline' && ctx.timelineScrollTop > 0) {
+      const scrollEl = screenRoot.querySelector('.timeline-scroll');
+      if (scrollEl) scrollEl.scrollTop = ctx.timelineScrollTop;
+    }
+    if (ctx.reopenSpaces) {
+      openSpaceSheet();
+    }
+  }
+
+  function performLocalSignOut() {
+    if (signingOutInFlight) return;
+    signingOutInFlight = true;
+
+    // Invalidate all in-flight async loads & pending share retries immediately (Spec 003 FR-005)
+    state.auth.sessionGeneration += 1;
+    clearProfileRetryTimer();
+    clearEphemeralAuthSecrets();
+
+    // Clear current device session & local private view state (keep accounts, spaces, photos & other devices per FR-006)
+    state.auth.loggedIn = false;
+    state.auth.currentUserId = null;
+    state.pendingAutoOfflineMissed = false;
+    profileReturnContext = null;
+    mapCamera.selectedClusterKey = null;
+
+    destroyActiveGlobe();
+    closeSheet();
+    state.currentView = 'login';
+    signingOutInFlight = false;
+    syncInspectorUI();
+    render();
+    showToast(
+      state.simOffline
+        ? '已离线退出当前设备，本机资料与私有照片访问状态已清除'
+        : '已退出当前设备登录，其他设备与既有空间数据不受影响'
+    );
+  }
+
+  function completeSignInForAccount(account) {
+    clearEphemeralAuthSecrets();
+    state.auth.sessionGeneration += 1;
+    state.auth.loggedIn = true;
+    state.auth.currentUserId = account.id;
+    state.auth.loginEmail = account.email;
+    state.activeRole = account.roleKey || 'custom';
+    profileReturnContext = null;
+    mapCamera.selectedClusterKey = null;
+
+    const accessible = getAccessibleSpaces();
+    state.activeSpaceId = accessible.length > 0 ? accessible[0].id : null;
+    if (accessible.length > 0) {
+      resetCameraToSpaceLv19(accessible[0]);
+    }
+    syncInspectorUI();
+    navigateTo('timeline');
+    showToast(`欢迎回来，${account.name}`);
+  }
+
   /* ------------------------------------------------------------------------
-     View 1: Login Screen (Spec 002 FR-001, FR-009 — keeps Email OTP Login)
+     View 1: Login Screen (Spec 002 FR-001, FR-009, FR-012, FR-013, FR-014)
+     Email + Password ONLY (replaces legacy Email OTP Login)
      ------------------------------------------------------------------------ */
 
+  function initLoginState() {
+    if (!loginEphemeral) {
+      loginEphemeral = {
+        email: state.auth.loginEmail || '',
+        password: '', // Always empty on enter / after leaving / after sign-out (FR-013)
+        showPwd: false,
+        touched: { email: false, password: false },
+        submitting: false,
+        bannerError: '',
+      };
+    }
+  }
+
   function renderLoginScreen() {
-    const emailVal = escapeHtml(state.auth.loginEmail);
-    const codeSent = state.auth.loginCodeSent;
+    initLoginState();
+    const f = loginEphemeral;
 
     screenRoot.innerHTML = `
       <div class="auth-screen">
         <div class="auth-top-bar">
           <div class="auth-brand-mark">
             <span class="brand-dot"></span>
-            <span>Daily Gallery</span>
+            <span>${escapeHtml(APP_INFO.name)}</span>
           </div>
-          <button type="button" class="btn-ghost" id="btn-demo-enter" style="min-height:40px;padding:6px 12px;font-size:13px;">直接进入空间</button>
+          ${state.auth.loggedIn ? `
+            <button type="button" class="btn-ghost" id="btn-back-app" style="min-height:40px;padding:6px 12px;font-size:13px;">返回应用</button>
+          ` : `
+            <span class="spec-badge">邮箱密码登录</span>
+          `}
         </div>
 
         <div class="auth-hero">
           <h1 class="screen-title">欢迎回来</h1>
-          <p class="screen-subtitle">与亲友在私人空间分享每日一张照片，每张保留 7 天，轻盈无负担。</p>
+          <p class="screen-subtitle">使用注册邮箱与密码登录，与亲友在私人空间分享每日一张照片。</p>
         </div>
 
-        <div class="form-stack">
+        <div id="login-banner" class="banner-box error ${f.bannerError ? '' : 'hidden'}" style="margin-bottom:16px;" role="alert">
+          ${ICONS.alert}
+          <span>${escapeHtml(f.bannerError)}</span>
+        </div>
+
+        <form id="login-form" class="form-stack" novalidate>
+          <!-- Email -->
           <div class="field-group">
-            <label class="field-label" for="login-email">邮箱地址</label>
-            <div class="input-shell" id="login-email-shell">
-              <input id="login-email" type="email" inputmode="email" autocomplete="email" placeholder="name@example.com" value="${emailVal}" />
+            <div class="field-label-row">
+              <label class="field-label" for="login-email">邮箱 *</label>
             </div>
-            <p class="field-error hidden" id="login-email-err">${ICONS.alert}<span></span></p>
+            <div class="input-shell" id="shell-login-email">
+              <input
+                id="login-email"
+                type="email"
+                inputmode="email"
+                autocomplete="email"
+                placeholder="name@example.com"
+                value="${escapeHtml(f.email)}"
+                aria-required="true"
+                aria-describedby="err-login-email"
+              />
+            </div>
+            <p class="field-error hidden" id="err-login-email" role="alert">${ICONS.alert}<span></span></p>
           </div>
 
-          ${codeSent ? `
-            <div class="banner-box info">
-              <span>已向 <strong>${emailVal}</strong> 发送 6 位登录验证码（原型测试输入任意 6 位数字即可）。</span>
+          <!-- Password -->
+          <div class="field-group">
+            <div class="field-label-row">
+              <label class="field-label" for="login-password">密码 *</label>
             </div>
-            <div class="field-group">
-              <label class="field-label" for="login-otp">6 位验证码</label>
-              <div class="input-shell">
-                <input id="login-otp" class="otp-input" type="text" inputmode="numeric" maxlength="6" placeholder="000000" />
-              </div>
+            <div class="input-shell with-toggle" id="shell-login-password">
+              <input
+                id="login-password"
+                type="${f.showPwd ? 'text' : 'password'}"
+                autocomplete="current-password"
+                placeholder="请输入登录密码"
+                value="${escapeHtml(f.password)}"
+                aria-required="true"
+                aria-describedby="err-login-password"
+              />
+              <button
+                type="button"
+                class="pw-toggle-btn"
+                id="toggle-login-pwd"
+                aria-label="${f.showPwd ? '隐藏密码' : '显示密码'}"
+                aria-pressed="${f.showPwd ? 'true' : 'false'}"
+              >${f.showPwd ? ICONS.eyeOff : ICONS.eye}</button>
             </div>
-            <button type="button" class="btn-primary" id="btn-login-verify">验证并进入空间</button>
-          ` : `
-            <button type="button" class="btn-primary" id="btn-send-otp">获取邮箱验证码</button>
-          `}
+            <p class="field-error hidden" id="err-login-password" role="alert">${ICONS.alert}<span></span></p>
+          </div>
 
-          <button type="button" class="btn-secondary" id="btn-goto-register">创建新账户（邮箱密码注册）</button>
-        </div>
+          <button type="submit" class="btn-primary" id="btn-login-submit" ${f.submitting ? 'disabled' : ''}>
+            ${f.submitting ? '正在登录…' : '登录'}
+          </button>
 
-        <div class="auth-footer-links">
-          <p class="field-helper" style="text-align:center;">
-            保留现有邮箱验证码登录，新账户可通过邮箱密码注册并完成邮箱验证。
-          </p>
-        </div>
+          <button type="button" class="btn-secondary" id="btn-goto-register">创建新账户</button>
+        </form>
+
+        <!-- Prototype quick-fill helper for verifying different accounts (still submits real email+password) -->
+        <section class="auth-demo-card" aria-label="原型体验账号快捷填入">
+          <div class="auth-demo-head">
+            <span>原型演示账号（一键填入后点登录）</span>
+          </div>
+          <div class="auth-demo-chips">
+            <button type="button" class="chip-btn" data-demo-login="u_linxia">林夏 · 创建者</button>
+            <button type="button" class="chip-btn" data-demo-login="u_chenyu">陈屿 · 成员</button>
+            <button type="button" class="chip-btn" data-demo-login="u_existing">林栖 · 无空间账号</button>
+          </div>
+        </section>
       </div>
     `;
 
     const emailInput = document.getElementById('login-email');
-    const errEl = document.getElementById('login-email-err');
-    const shell = document.getElementById('login-email-shell');
+    const pwdInput = document.getElementById('login-password');
+    const bannerEl = document.getElementById('login-banner');
+
+    function showBanner(msg) {
+      f.bannerError = msg || '';
+      if (f.bannerError) {
+        bannerEl.querySelector('span').textContent = f.bannerError;
+        bannerEl.classList.remove('hidden');
+      } else {
+        bannerEl.classList.add('hidden');
+      }
+    }
+
+    function updateLoginField(fieldKey) {
+      const res = fieldKey === 'email'
+        ? V.validateEmail(f.email)
+        : V.validateLoginPassword(f.password);
+      const shell = document.getElementById(`shell-login-${fieldKey}`);
+      const errEl = document.getElementById(`err-login-${fieldKey}`);
+      const inputEl = fieldKey === 'email' ? emailInput : pwdInput;
+      if (f.touched[fieldKey] && !res.valid) {
+        shell.classList.add('has-error');
+        inputEl.setAttribute('aria-invalid', 'true');
+        errEl.querySelector('span').textContent = res.message;
+        errEl.classList.remove('hidden');
+      } else {
+        shell.classList.remove('has-error');
+        inputEl.setAttribute('aria-invalid', 'false');
+        errEl.classList.add('hidden');
+      }
+      return res;
+    }
+
+    if (f.touched.email) updateLoginField('email');
+    if (f.touched.password) updateLoginField('password');
 
     emailInput.addEventListener('input', (e) => {
+      f.email = e.target.value;
       state.auth.loginEmail = e.target.value;
-      errEl.classList.add('hidden');
-      shell.classList.remove('has-error');
+      showBanner('');
+      if (f.touched.email) updateLoginField('email');
     });
 
-    const sendBtn = document.getElementById('btn-send-otp');
-    if (sendBtn) {
-      sendBtn.addEventListener('click', () => {
-        const res = V.validateEmail(emailInput.value);
-        if (!res.valid) {
-          shell.classList.add('has-error');
-          errEl.querySelector('span').textContent = res.message;
-          errEl.classList.remove('hidden');
-          emailInput.focus();
-          return;
-        }
-        state.auth.loginEmail = res.normalized;
-        state.auth.loginCodeSent = true;
-        renderLoginScreen();
-      });
-    }
+    emailInput.addEventListener('blur', () => {
+      f.touched.email = true;
+      updateLoginField('email');
+    });
 
-    const verifyBtn = document.getElementById('btn-login-verify');
-    if (verifyBtn) {
-      verifyBtn.addEventListener('click', () => {
-        const otp = document.getElementById('login-otp').value.replace(/\D/g, '');
-        if (otp.length !== 6) {
-          showToast('请输入 6 位数字验证码');
+    pwdInput.addEventListener('input', (e) => {
+      f.password = e.target.value; // Never trimmed or persisted (FR-009, FR-013)
+      showBanner('');
+      if (f.touched.password) updateLoginField('password');
+    });
+
+    pwdInput.addEventListener('blur', () => {
+      f.touched.password = true;
+      updateLoginField('password');
+    });
+
+    document.getElementById('toggle-login-pwd').addEventListener('click', () => {
+      f.showPwd = !f.showPwd;
+      pwdInput.type = f.showPwd ? 'text' : 'password';
+      const btn = document.getElementById('toggle-login-pwd');
+      btn.innerHTML = f.showPwd ? ICONS.eyeOff : ICONS.eye;
+      btn.setAttribute('aria-label', f.showPwd ? '隐藏密码' : '显示密码');
+      btn.setAttribute('aria-pressed', f.showPwd ? 'true' : 'false');
+    });
+
+    document.getElementById('login-form').addEventListener('submit', (e) => {
+      e.preventDefault();
+      if (f.submitting) return;
+
+      f.touched.email = true;
+      f.touched.password = true;
+      const emailRes = updateLoginField('email');
+      const pwdRes = updateLoginField('password');
+
+      if (!emailRes.valid) {
+        emailInput.focus();
+        return;
+      }
+      if (!pwdRes.valid) {
+        pwdInput.focus();
+        return;
+      }
+
+      // Network failure (Spec 002 US1-6, FR-012)
+      if (state.simOffline) {
+        showBanner('网络连接失败，请检查网络后重试。');
+        return;
+      }
+
+      f.submitting = true;
+      showBanner('');
+      const submitBtn = document.getElementById('btn-login-submit');
+      submitBtn.disabled = true;
+      submitBtn.textContent = '正在登录…';
+
+      const submitGen = state.auth.sessionGeneration;
+      const normalizedEmail = emailRes.normalized;
+      const rawPassword = f.password;
+
+      setTimeout(() => {
+        if (state.currentView !== 'login' || submitGen !== state.auth.sessionGeneration) return;
+        f.submitting = false;
+
+        // FR-009: Match normalized email (case-insensitive, keeping dots & +) and verbatim password
+        const matched = state.accounts.find(
+          (acc) => acc.email === normalizedEmail && acc.profileComplete && acc.password === rawPassword
+        );
+
+        if (!matched) {
+          // Unified error message for wrong password & non-existent email (FR-009, US1-5)
+          showBanner('邮箱或密码不正确');
+          submitBtn.disabled = false;
+          submitBtn.textContent = '登录';
           return;
         }
-        state.auth.loggedIn = true;
-        state.auth.loginCodeSent = false;
-        showToast('邮箱验证登录成功');
-        navigateTo('timeline');
-      });
-    }
+
+        completeSignInForAccount(matched);
+      }, 360);
+    });
 
     document.getElementById('btn-goto-register').addEventListener('click', () => {
       navigateTo('register');
     });
-    document.getElementById('btn-demo-enter').addEventListener('click', () => {
-      navigateTo('timeline');
+
+    const backAppBtn = document.getElementById('btn-back-app');
+    if (backAppBtn) {
+      backAppBtn.addEventListener('click', () => navigateTo('timeline'));
+    }
+
+    screenRoot.querySelectorAll('[data-demo-login]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const acc = state.accounts.find((a) => a.id === btn.dataset.demoLogin);
+        if (!acc) return;
+        f.email = acc.email;
+        f.password = acc.password;
+        f.touched.email = true;
+        f.touched.password = true;
+        state.auth.loginEmail = acc.email;
+        emailInput.value = acc.email;
+        pwdInput.value = acc.password;
+        updateLoginField('email');
+        updateLoginField('password');
+        showBanner('');
+        showToast(`已填入 ${acc.name} 的演示邮箱与密码，点击「登录」验证`);
+      });
     });
   }
 
   /* ------------------------------------------------------------------------
-     View 2: Register Screen (Spec 002 FR-001–FR-014)
+     View 2: Register Screen (Spec 002 FR-001–FR-014 — Zero Verification Email)
      ------------------------------------------------------------------------ */
 
   function initRegisterState() {
     if (!registerEphemeral) {
+      const pending = state.auth.pendingRegistration;
       registerEphemeral = {
-        email: state.auth.registerDraft.email || '',
-        username: state.auth.registerDraft.username || '',
-        password: '', // Always empty on enter/return (FR-012, FR-013)
+        email: (pending && pending.email) || state.auth.registerDraft.email || '',
+        username: (pending && pending.username) || state.auth.registerDraft.username || '',
+        password: '', // Always empty on enter / return (FR-012, FR-013)
         confirm: '',
         showPwd: false,
         showConfirm: false,
         touched: { email: false, username: false, password: false, confirm: false },
         submitting: false,
-        bannerError: '',
+        bannerType: pending ? 'warning' : 'error',
+        bannerMessage: pending
+          ? (pending.status === 'profile_incomplete'
+            ? '账户身份已创建，但用户名资料尚未保存完成。请点击下方「重试补全资料」，原密码将保持不变。'
+            : '上次提交超时且结果未知。请重新输入密码与确认密码后重试，以继续本次未完成的注册。')
+          : '',
       };
     }
   }
@@ -476,6 +814,8 @@
   function renderRegisterScreen() {
     initRegisterState();
     const f = registerEphemeral;
+    const pending = state.auth.pendingRegistration;
+    const isProfileRecovery = Boolean(pending && pending.status === 'profile_incomplete');
 
     screenRoot.innerHTML = `
       <div class="auth-screen">
@@ -487,13 +827,25 @@
 
         <div class="auth-hero" style="margin-bottom:18px;">
           <h1 class="screen-title">创建你的账户</h1>
-          <p class="screen-subtitle">设置邮箱、空间内展示的用户名及登录密码。已有邮箱测试可输入 <code>existing@example.com</code>。</p>
+          <p class="screen-subtitle">填写邮箱、用户名与密码即可完成注册，无需验证邮件，保存完成后立即可登录。</p>
         </div>
 
-        <div id="reg-banner" class="banner-box error ${f.bannerError ? '' : 'hidden'}" style="margin-bottom:14px;" role="alert">
+        <div id="reg-banner" class="banner-box ${f.bannerType || 'error'} ${f.bannerMessage ? '' : 'hidden'}" style="margin-bottom:14px;" role="alert">
           ${ICONS.alert}
-          <span>${escapeHtml(f.bannerError)}</span>
+          <span>${escapeHtml(f.bannerMessage)}</span>
         </div>
+
+        ${isProfileRecovery ? `
+          <div class="recovery-card" style="margin-bottom:16px;">
+            <div class="recovery-card-copy">
+              <strong>待补全资料的账户</strong>
+              <span>邮箱：${escapeHtml(pending.email)} · 用户名：${escapeHtml(pending.username)}</span>
+            </div>
+            <button type="button" class="btn-primary" id="btn-retry-profile-complete" ${f.submitting ? 'disabled' : ''}>
+              ${f.submitting ? '正在补全资料…' : '重试补全资料'}
+            </button>
+          </div>
+        ` : ''}
 
         <form id="register-form" class="form-stack" novalidate>
           <!-- Email -->
@@ -502,8 +854,18 @@
               <label class="field-label" for="reg-email">邮箱 *</label>
             </div>
             <div class="input-shell" id="shell-email">
-              <input id="reg-email" type="email" inputmode="email" autocomplete="email" placeholder="name@example.com" value="${escapeHtml(f.email)}" />
+              <input
+                id="reg-email"
+                type="email"
+                inputmode="email"
+                autocomplete="email"
+                placeholder="name@example.com"
+                value="${escapeHtml(f.email)}"
+                aria-required="true"
+                aria-describedby="helper-email err-email"
+              />
             </div>
+            <p class="field-helper" id="helper-email">不区分大小写，保留点号与加号别名；已有邮箱测试可输入 existing@example.com。</p>
             <p class="field-error hidden" id="err-email" role="alert">${ICONS.alert}<span></span></p>
           </div>
 
@@ -514,9 +876,17 @@
               <span class="field-counter" id="cnt-username">0 / 30</span>
             </div>
             <div class="input-shell" id="shell-username">
-              <input id="reg-username" type="text" autocomplete="name" placeholder="例如：林夏 或 Nova 🧑‍🚀" value="${escapeHtml(f.username)}" />
+              <input
+                id="reg-username"
+                type="text"
+                autocomplete="name"
+                placeholder="例如：林夏 或 Nova 🧑‍🚀"
+                value="${escapeHtml(f.username)}"
+                aria-required="true"
+                aria-describedby="helper-username err-username"
+              />
             </div>
-            <p class="field-helper">2–30 个字符，支持中文、空格与标准 Emoji，允许重名。</p>
+            <p class="field-helper" id="helper-username">2–30 个字符，支持中文、普通空格与标准 Emoji，允许重名。</p>
             <p class="field-error hidden" id="err-username" role="alert">${ICONS.alert}<span></span></p>
           </div>
 
@@ -527,10 +897,24 @@
               <span class="field-counter" id="cnt-password">0 字符 · 0/72 字节</span>
             </div>
             <div class="input-shell with-toggle" id="shell-password">
-              <input id="reg-password" type="${f.showPwd ? 'text' : 'password'}" autocomplete="new-password" placeholder="至少 15 个字符" value="${escapeHtml(f.password)}" />
-              <button type="button" class="pw-toggle-btn" id="toggle-pwd" aria-label="切换密码可见性">${f.showPwd ? ICONS.eyeOff : ICONS.eye}</button>
+              <input
+                id="reg-password"
+                type="${f.showPwd ? 'text' : 'password'}"
+                autocomplete="new-password"
+                placeholder="至少 15 个字符"
+                value="${escapeHtml(f.password)}"
+                aria-required="true"
+                aria-describedby="helper-password err-password"
+              />
+              <button
+                type="button"
+                class="pw-toggle-btn"
+                id="toggle-pwd"
+                aria-label="${f.showPwd ? '隐藏密码' : '显示密码'}"
+                aria-pressed="${f.showPwd ? 'true' : 'false'}"
+              >${f.showPwd ? ICONS.eyeOff : ICONS.eye}</button>
             </div>
-            <p class="field-helper">至少 15 个字符且不超过 72 个 UTF-8 字节，允许空格与中文，不强制大小写混合。</p>
+            <p class="field-helper" id="helper-password">至少 15 个字符且不超过 72 个 UTF-8 字节，允许空格与中文，不强制大小写混合。</p>
             <p class="field-error hidden" id="err-password" role="alert">${ICONS.alert}<span></span></p>
           </div>
 
@@ -540,14 +924,29 @@
               <label class="field-label" for="reg-confirm">确认密码 *</label>
             </div>
             <div class="input-shell with-toggle" id="shell-confirm">
-              <input id="reg-confirm" type="${f.showConfirm ? 'text' : 'password'}" autocomplete="new-password" placeholder="再次输入完整密码" value="${escapeHtml(f.confirm)}" />
-              <button type="button" class="pw-toggle-btn" id="toggle-confirm" aria-label="切换确认密码可见性">${f.showConfirm ? ICONS.eyeOff : ICONS.eye}</button>
+              <input
+                id="reg-confirm"
+                type="${f.showConfirm ? 'text' : 'password'}"
+                autocomplete="new-password"
+                placeholder="再次输入完整密码"
+                value="${escapeHtml(f.confirm)}"
+                aria-required="true"
+                aria-describedby="helper-confirm err-confirm"
+              />
+              <button
+                type="button"
+                class="pw-toggle-btn"
+                id="toggle-confirm"
+                aria-label="${f.showConfirm ? '隐藏确认密码' : '显示确认密码'}"
+                aria-pressed="${f.showConfirm ? 'true' : 'false'}"
+              >${f.showConfirm ? ICONS.eyeOff : ICONS.eye}</button>
             </div>
+            <p class="field-helper" id="helper-confirm">须与上方密码逐字一致，不裁剪首尾空格。</p>
             <p class="field-error hidden" id="err-confirm" role="alert">${ICONS.alert}<span></span></p>
           </div>
 
           <button type="submit" class="btn-primary" id="btn-reg-submit" ${f.submitting ? 'disabled' : ''}>
-            ${f.submitting ? '正在提交注册…' : '创建账户'}
+            ${f.submitting ? '正在创建账户…' : (pending && pending.status === 'unknown' ? '重试提交注册' : '创建账户')}
           </button>
         </form>
 
@@ -563,6 +962,20 @@
       password: document.getElementById('reg-password'),
       confirm: document.getElementById('reg-confirm'),
     };
+    const bannerEl = document.getElementById('reg-banner');
+
+    function setRegBanner(type, msg) {
+      f.bannerType = type || 'error';
+      f.bannerMessage = msg || '';
+      bannerEl.classList.remove('error', 'info', 'warning');
+      bannerEl.classList.add(f.bannerType);
+      if (f.bannerMessage) {
+        bannerEl.querySelector('span').textContent = f.bannerMessage;
+        bannerEl.classList.remove('hidden');
+      } else {
+        bannerEl.classList.add('hidden');
+      }
+    }
 
     function updateFieldVisual(fieldKey) {
       let res;
@@ -583,12 +996,15 @@
 
       const shell = document.getElementById(`shell-${fieldKey}`);
       const errEl = document.getElementById(`err-${fieldKey}`);
+      const inputEl = inputs[fieldKey];
       if (f.touched[fieldKey] && !res.valid) {
         shell.classList.add('has-error');
+        inputEl.setAttribute('aria-invalid', 'true');
         errEl.querySelector('span').textContent = res.message;
         errEl.classList.remove('hidden');
       } else {
         shell.classList.remove('has-error');
+        inputEl.setAttribute('aria-invalid', 'false');
         errEl.classList.add('hidden');
       }
       return res;
@@ -608,7 +1024,7 @@
           state.auth.registerDraft[key] = e.target.value;
         }
         updateFieldVisual(key);
-        // Password change MUST immediately re-validate confirm password (FR-003)
+        // Password change MUST immediately re-validate confirm password (FR-003, US2-3)
         if (key === 'password' && (f.touched.confirm || f.confirm.length > 0)) {
           f.touched.confirm = true;
           updateFieldVisual('confirm');
@@ -625,14 +1041,59 @@
     document.getElementById('toggle-pwd').addEventListener('click', () => {
       f.showPwd = !f.showPwd;
       inputs.password.type = f.showPwd ? 'text' : 'password';
-      document.getElementById('toggle-pwd').innerHTML = f.showPwd ? ICONS.eyeOff : ICONS.eye;
+      const btn = document.getElementById('toggle-pwd');
+      btn.innerHTML = f.showPwd ? ICONS.eyeOff : ICONS.eye;
+      btn.setAttribute('aria-label', f.showPwd ? '隐藏密码' : '显示密码');
+      btn.setAttribute('aria-pressed', f.showPwd ? 'true' : 'false');
     });
 
     document.getElementById('toggle-confirm').addEventListener('click', () => {
       f.showConfirm = !f.showConfirm;
       inputs.confirm.type = f.showConfirm ? 'text' : 'password';
-      document.getElementById('toggle-confirm').innerHTML = f.showConfirm ? ICONS.eyeOff : ICONS.eye;
+      const btn = document.getElementById('toggle-confirm');
+      btn.innerHTML = f.showConfirm ? ICONS.eyeOff : ICONS.eye;
+      btn.setAttribute('aria-label', f.showConfirm ? '隐藏确认密码' : '显示确认密码');
+      btn.setAttribute('aria-pressed', f.showConfirm ? 'true' : 'false');
     });
+
+    // Profile recovery action when identity exists but profile write previously failed (US3-6, FR-012)
+    const retryProfileBtn = document.getElementById('btn-retry-profile-complete');
+    if (retryProfileBtn && pending) {
+      retryProfileBtn.addEventListener('click', () => {
+        if (f.submitting) return;
+        if (state.simOffline) {
+          setRegBanner('error', '网络连接失败，请检查网络后重试补全资料。');
+          return;
+        }
+        const uRes = V.validateUsername(f.username || pending.username);
+        if (!uRes.valid) {
+          f.touched.username = true;
+          updateFieldVisual('username');
+          inputs.username.focus();
+          return;
+        }
+        f.submitting = true;
+        retryProfileBtn.disabled = true;
+        retryProfileBtn.textContent = '正在补全资料…';
+
+        setTimeout(() => {
+          if (state.currentView !== 'register') return;
+          const acc = state.accounts.find((a) => a.id === pending.accountId);
+          if (acc && !acc.profileComplete) {
+            acc.name = uRes.normalized;
+            acc.initial = getInitialFromName(uRes.normalized);
+            acc.profileComplete = true;
+          }
+          state.auth.pendingRegistration = null;
+          state.auth.registerResult = { email: pending.email };
+          state.auth.loginEmail = pending.email;
+          state.simRegisterOutcome = 'normal';
+          registerEphemeral = null;
+          syncInspectorUI();
+          navigateTo('register_result');
+        }, 420);
+      });
+    }
 
     document.getElementById('register-form').addEventListener('submit', (e) => {
       e.preventDefault();
@@ -649,37 +1110,125 @@
 
       if (firstInvalid) {
         inputs[firstInvalid].focus();
-        return; // Zero submission on invalid local input
+        inputs[firstInvalid].scrollIntoView({ behavior: 'smooth', block: 'center' });
+        return; // Zero submission on invalid local input (FR-004)
       }
 
-      // Network offline simulation (FR-012)
+      // Clear network failure simulation (FR-012, US3-3)
       if (state.simOffline) {
-        f.bannerError = '网络连接失败，请检查网络后重试。当前页面已保留你的输入。';
-        const banner = document.getElementById('reg-banner');
-        banner.querySelector('span').textContent = f.bannerError;
-        banner.classList.remove('hidden');
+        setRegBanner('error', '网络连接失败，请检查网络后重试。当前页面已保留你的输入，离开页面后密码将被清空。');
         return;
       }
 
-      // Submit in-flight state
+      // Submit in-flight state (FR-011)
       f.submitting = true;
+      setRegBanner('error', '');
       const submitBtn = document.getElementById('btn-reg-submit');
       submitBtn.disabled = true;
-      submitBtn.textContent = '正在提交注册…';
+      submitBtn.textContent = '正在创建账户…';
+
+      const normalizedEmail = results.email.normalized;
+      const normalizedUsername = results.username.normalized;
+      const rawPassword = f.password; // Never trimmed/normalized (FR-002)
+
+      // Preserve idempotency key when retrying same email+username, generate new one on change
+      const samePending = state.auth.pendingRegistration
+        && state.auth.pendingRegistration.email === normalizedEmail
+        && state.auth.pendingRegistration.username === normalizedUsername;
+      const idempotencyKey = samePending
+        ? state.auth.pendingRegistration.idempotencyKey
+        : `reg_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
 
       setTimeout(() => {
-        const normalizedEmail = results.email.normalized;
-        const normalizedUsername = results.username.normalized;
+        if (state.currentView !== 'register') return;
+        f.submitting = false;
+
+        // Simulation: Timeout / Result Unknown (Spec 002 US3-4, US3-5, FR-012)
+        if (state.simRegisterOutcome === 'timeout_unknown') {
+          state.auth.registerDraft = { email: normalizedEmail, username: normalizedUsername };
+          state.auth.pendingRegistration = {
+            idempotencyKey,
+            email: normalizedEmail,
+            username: normalizedUsername,
+            status: 'unknown',
+            accountId: null,
+          };
+          // Auto-reset simulation outcome so next retry demonstrates clean idempotent recovery
+          state.simRegisterOutcome = 'normal';
+          syncInspectorUI();
+          setRegBanner(
+            'warning',
+            '提交超时，当前结果未知（未宣称成功或失败）。请点击「重试提交注册」继续同一次请求，不会创建重复账户或覆盖已有凭据。'
+          );
+          submitBtn.disabled = false;
+          submitBtn.textContent = '重试提交注册';
+          return;
+        }
+
+        const existingAcc = state.accounts.find((a) => a.email === normalizedEmail);
+
+        // Simulation: Identity created, profile write failed (Spec 002 US3-6, FR-012)
+        // Never leak or modify an already-complete existing account!
+        if (state.simRegisterOutcome === 'profile_failed' && (!existingAcc || !existingAcc.profileComplete)) {
+          let targetAcc = existingAcc;
+          if (!targetAcc) {
+            targetAcc = {
+              id: `u_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+              name: '',
+              initial: '新',
+              email: normalizedEmail,
+              password: rawPassword,
+              avatarClass: 'alt-2',
+              roleKey: null,
+              profileComplete: false,
+            };
+            state.accounts.push(targetAcc);
+          }
+          state.auth.registerDraft = { email: normalizedEmail, username: normalizedUsername };
+          state.auth.pendingRegistration = {
+            idempotencyKey,
+            email: normalizedEmail,
+            username: normalizedUsername,
+            status: 'profile_incomplete',
+            accountId: targetAcc.id,
+          };
+          state.simRegisterOutcome = 'normal';
+          syncInspectorUI();
+          f.bannerType = 'warning';
+          f.bannerMessage = '账户身份已创建，但用户名资料尚未保存完成。请点击「重试补全资料」，原密码将保持不变。';
+          renderRegisterScreen();
+          return;
+        }
+
+        // Normal completion:
+        // - Existing complete account -> DO NOT overwrite password or username (US3-1, FR-010)
+        // - Existing incomplete account -> complete profile while preserving original password (US3-6)
+        // - New email -> create unique account immediately ready to sign in (US1-2, FR-006, FR-008)
+        if (!existingAcc) {
+          state.accounts.push({
+            id: `u_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+            name: normalizedUsername,
+            initial: getInitialFromName(normalizedUsername),
+            email: normalizedEmail,
+            password: rawPassword,
+            avatarClass: 'alt-2',
+            roleKey: null,
+            profileComplete: true,
+          });
+        } else if (!existingAcc.profileComplete) {
+          existingAcc.name = normalizedUsername;
+          existingAcc.initial = getInitialFromName(normalizedUsername);
+          existingAcc.profileComplete = true;
+        }
+
         state.auth.registerDraft = { email: normalizedEmail, username: normalizedUsername };
-        state.auth.verifyContext = {
-          email: normalizedEmail,
-          username: normalizedUsername,
-          cooldownSec: 60,
-        };
-        // Clear passwords before leaving to verify screen (FR-013)
-        registerEphemeral = null;
-        navigateTo('verify');
-      }, 520);
+        state.auth.pendingRegistration = null;
+        // Identical response for both new and existing emails — zero verification email, no direct session (FR-008, FR-010)
+        state.auth.registerResult = { email: normalizedEmail };
+        state.auth.loginEmail = normalizedEmail;
+        registerEphemeral = null; // Clear passwords immediately before leaving (FR-013)
+        navigateTo('register_result');
+      }, 480);
     });
 
     document.getElementById('btn-reg-back').addEventListener('click', () => navigateTo('login'));
@@ -687,110 +1236,267 @@
   }
 
   /* ------------------------------------------------------------------------
-     View 3: Registration Email Verification Screen (Spec 002 FR-008, FR-010, FR-012)
+     View 3: Register Completion Result Screen (Spec 002 FR-008, FR-010, US1-2, US3-1)
+     Zero verification email; unified anti-enumeration message "可前往登录"
      ------------------------------------------------------------------------ */
 
-  function renderVerifyScreen() {
-    const ctx = state.auth.verifyContext;
-
-    if (verifyTimerId) clearInterval(verifyTimerId);
-    if (ctx.cooldownSec > 0) {
-      verifyTimerId = setInterval(() => {
-        ctx.cooldownSec = Math.max(0, ctx.cooldownSec - 1);
-        const btn = document.getElementById('btn-resend-code');
-        if (btn) {
-          btn.disabled = ctx.cooldownSec > 0;
-          btn.textContent = ctx.cooldownSec > 0 ? `重新发送 (${ctx.cooldownSec}s)` : '重新发送验证邮件';
-        }
-        if (ctx.cooldownSec === 0) {
-          clearInterval(verifyTimerId);
-          verifyTimerId = null;
-        }
-      }, 1000);
-    }
+  function renderRegisterResultScreen() {
+    const res = state.auth.registerResult || { email: state.auth.loginEmail || 'nova@example.com' };
 
     screenRoot.innerHTML = `
       <div class="auth-screen">
         <div class="auth-top-bar">
-          <button type="button" class="icon-circle-btn subtle" id="btn-verify-edit-top" aria-label="返回修改资料">${ICONS.back}</button>
-          <span class="auth-brand-mark">验证邮箱</span>
-          <div style="width:48px;"></div>
+          <div class="auth-brand-mark">
+            <span class="brand-dot"></span>
+            <span>${escapeHtml(APP_INFO.name)}</span>
+          </div>
+          <span class="spec-badge">无需验证邮件</span>
         </div>
 
-        <div class="auth-hero">
-          <h1 class="screen-title">请查收验证邮件</h1>
+        <div class="result-hero">
+          <div class="result-icon-circle" aria-hidden="true">${ICONS.checkCircle}</div>
+          <h1 class="screen-title">可前往登录</h1>
           <p class="screen-subtitle">
-            若 <strong>${escapeHtml(ctx.email)}</strong> 可用于注册，请查看验证邮件并输入 6 位验证码；已有账户可返回登录。
+            账户请求已处理完成，全程无需查收验证邮件。现在可以使用 <strong>${escapeHtml(res.email)}</strong> 和密码直接登录应用。
           </p>
         </div>
 
-        <div class="banner-box info" style="margin-bottom:18px;">
-          <span>未完成邮箱验证前不会进入空间。确认后将使用用户名 <strong>${escapeHtml(ctx.username || '新成员')}</strong> 进入应用。</span>
+        <div class="banner-box info" style="margin-bottom:20px;">
+          <span>若该邮箱此前已注册，原账户密码、用户名与空间资料均保持不变；新创建的账户现已立即可用。</span>
         </div>
 
         <div class="form-stack">
-          <div class="field-group">
-            <label class="field-label" for="verify-code">6 位邮箱验证码</label>
-            <div class="input-shell" id="verify-shell">
-              <input id="verify-code" class="otp-input" type="text" inputmode="numeric" maxlength="6" placeholder="123456" />
-            </div>
-            <p class="field-helper">原型测试：输入任意 6 位数字即可模拟完成验证。</p>
-            <p class="field-error hidden" id="verify-err">${ICONS.alert}<span>请输入完整的 6 位数字验证码</span></p>
-          </div>
-
-          <button type="button" class="btn-primary" id="btn-verify-submit">确认邮箱并进入</button>
-
-          <div class="auth-footer-links" style="margin-top:8px;">
-            <button type="button" class="btn-ghost" id="btn-resend-code" ${ctx.cooldownSec > 0 ? 'disabled' : ''}>
-              ${ctx.cooldownSec > 0 ? `重新发送 (${ctx.cooldownSec}s)` : '重新发送验证邮件'}
-            </button>
-            <button type="button" class="btn-ghost" id="btn-verify-edit">返回修改资料</button>
-            <button type="button" class="btn-ghost" id="btn-verify-login">返回登录</button>
+          <button type="button" class="btn-primary" id="btn-result-goto-login">前往登录</button>
+          <div class="auth-footer-links" style="margin-top:4px;">
+            <button type="button" class="btn-ghost" id="btn-result-other-email">使用其他邮箱注册</button>
           </div>
         </div>
       </div>
     `;
 
-    const codeInput = document.getElementById('verify-code');
-    codeInput.addEventListener('input', (e) => {
-      e.target.value = e.target.value.replace(/\D/g, '').slice(0, 6);
-      document.getElementById('verify-shell').classList.remove('has-error');
-      document.getElementById('verify-err').classList.add('hidden');
+    document.getElementById('btn-result-goto-login').addEventListener('click', () => {
+      state.auth.loginEmail = res.email;
+      loginEphemeral = null;
+      navigateTo('login');
     });
 
-    document.getElementById('btn-verify-submit').addEventListener('click', () => {
-      const code = codeInput.value.replace(/\D/g, '');
-      if (code.length !== 6) {
-        document.getElementById('verify-shell').classList.add('has-error');
-        document.getElementById('verify-err').classList.remove('hidden');
-        codeInput.focus();
-        return;
-      }
-      if (state.simOffline) {
-        showToast('网络不可用，请联网后重试验证');
-        return;
-      }
-      state.auth.loggedIn = true;
-      showToast(`欢迎 ${ctx.username}！邮箱验证已完成`);
-      navigateTo('timeline');
-    });
-
-    document.getElementById('btn-resend-code').addEventListener('click', () => {
-      ctx.cooldownSec = 60;
-      showToast('已重新发起验证邮件发送请求');
-      renderVerifyScreen();
-    });
-
-    const goBackToEdit = () => {
-      // Restores email & username ONLY; passwords MUST be re-entered (FR-012)
-      state.auth.registerDraft = { email: ctx.email, username: ctx.username };
+    document.getElementById('btn-result-other-email').addEventListener('click', () => {
+      state.auth.registerDraft = { email: '', username: '' };
+      state.auth.pendingRegistration = null;
       registerEphemeral = null;
       navigateTo('register');
-    };
+    });
+  }
 
-    document.getElementById('btn-verify-edit').addEventListener('click', goBackToEdit);
-    document.getElementById('btn-verify-edit-top').addEventListener('click', goBackToEdit);
-    document.getElementById('btn-verify-login').addEventListener('click', () => navigateTo('login'));
+  /* ------------------------------------------------------------------------
+     View 6: Profile Screen — 「我的」 (Spec 003 FR-001–FR-008)
+     Read-only Personal Info (loading/success/error+retry), App Info (offline),
+     Local Sign-Out with Confirmation & Session Isolation
+     ------------------------------------------------------------------------ */
+
+  function renderProfileScreen() {
+    const user = getCurrentUser();
+    if (!user) {
+      navigateTo('login', { silentGuard: true });
+      return;
+    }
+
+    const displayName = state.simProfileLongFields
+      ? '林夏 · 热爱胶片与山海漫游的每日记录者 🧑‍🚀✨'
+      : user.name;
+    const displayEmail = state.simProfileLongFields
+      ? 'linxia.daily.gallery.photos+kyoto-2026-archive@sub.dailygallery.example.com'
+      : user.email;
+    const profileState = state.simProfileState; // success | loading | error
+
+    let personalInfoHtml = '';
+    if (profileState === 'loading') {
+      personalInfoHtml = `
+        <div class="profile-card" aria-busy="true" aria-label="正在加载个人信息">
+          <div class="profile-identity-row">
+            <div class="skeleton-circle"></div>
+            <div class="profile-identity-meta">
+              <div class="skeleton-line wide"></div>
+              <div class="skeleton-line short"></div>
+            </div>
+          </div>
+          <div class="profile-status-note">
+            <span>正在加载个人信息…</span>
+          </div>
+        </div>
+      `;
+    } else if (profileState === 'error') {
+      personalInfoHtml = `
+        <div class="profile-card profile-error-card" role="alert">
+          <div class="banner-box error">
+            ${ICONS.alert}
+            <span>暂时无法读取个人信息，当前账号资料不可用。请检查网络后重试。</span>
+          </div>
+          <p class="field-helper">
+            未混入其他账号的缓存数据；软件信息与退出登录仍可正常使用。
+          </p>
+          <button type="button" class="btn-secondary" id="btn-profile-retry">
+            ${ICONS.refresh} 重试读取个人信息
+          </button>
+        </div>
+      `;
+    } else {
+      personalInfoHtml = `
+        <div class="profile-card">
+          <div class="profile-identity-row">
+            <span class="profile-avatar ${user.avatarClass || ''}" aria-hidden="true">${escapeHtml(user.initial)}</span>
+            <div class="profile-identity-meta">
+              <span class="profile-badge">当前登录账号 · 只读</span>
+              <h2 class="profile-name-heading">${escapeHtml(displayName)}</h2>
+            </div>
+          </div>
+
+          <div class="list-card profile-info-list">
+            <div class="profile-field-row">
+              <span class="profile-field-label">用户名</span>
+              <span class="profile-field-value" id="profile-username-val">${escapeHtml(displayName)}</span>
+            </div>
+            <div class="profile-field-row">
+              <span class="profile-field-label">注册邮箱</span>
+              <span class="profile-field-value profile-email-val" id="profile-email-val">${escapeHtml(displayEmail)}</span>
+            </div>
+          </div>
+
+          <p class="field-helper">
+            首版个人信息仅支持只读查看；如需切换账号，请退出当前设备登录后使用目标邮箱重新登录。
+          </p>
+        </div>
+      `;
+    }
+
+    screenRoot.innerHTML = `
+      <div class="profile-screen">
+        <header class="profile-top-bar">
+          <button type="button" class="icon-circle-btn subtle" id="btn-profile-close" aria-label="关闭我的页面并返回">${ICONS.back}</button>
+          <h1 class="profile-page-title">我的</h1>
+          <div style="width:48px;" aria-hidden="true"></div>
+        </header>
+
+        <main class="profile-scroll" aria-label="我的页面内容">
+          <!-- Section 1: Personal Information (FR-002, FR-003) -->
+          <section class="profile-section" aria-label="个人信息">
+            <div class="profile-section-header">
+              <h2>个人信息</h2>
+              ${state.auth.otherDeviceActive ? `<span class="profile-device-tag">其他设备在线</span>` : ''}
+            </div>
+            ${personalInfoHtml}
+          </section>
+
+          <!-- Section 2: Software Information (FR-007 — Always available online & offline) -->
+          <section class="profile-section" aria-label="软件信息">
+            <div class="profile-section-header">
+              <h2>软件信息</h2>
+              ${state.simOffline ? `<span class="profile-device-tag">离线可读</span>` : ''}
+            </div>
+            <div class="list-card">
+              <div class="profile-meta-row">
+                <span class="profile-field-label">应用名称</span>
+                <span class="profile-meta-value" id="profile-app-name">${escapeHtml(APP_INFO.name)}</span>
+              </div>
+              <div class="profile-meta-row">
+                <span class="profile-field-label">版本号</span>
+                <span class="profile-meta-value tabular" id="profile-app-version">${escapeHtml(APP_INFO.version)}</span>
+              </div>
+              <div class="profile-meta-row">
+                <span class="profile-field-label">构建号</span>
+                <span class="profile-meta-value tabular" id="profile-app-build">${escapeHtml(APP_INFO.buildNumber)}</span>
+              </div>
+            </div>
+          </section>
+
+          <!-- Section 3: Sign Out (FR-004, FR-005, FR-006 — Always available online & offline) -->
+          <section class="profile-section" aria-label="账号会话操作">
+            <button type="button" class="btn-danger-outline profile-signout-btn" id="btn-profile-signout">
+              ${ICONS.logOut}
+              <span>退出登录</span>
+            </button>
+            <p class="field-helper" style="text-align:center;">
+              仅退出当前设备登录并返回登录页；账户、空间成员关系、已发布照片与其他设备会话均保持不变。
+            </p>
+          </section>
+        </main>
+      </div>
+    `;
+
+    document.getElementById('btn-profile-close').addEventListener('click', closeProfile);
+
+    const retryBtn = document.getElementById('btn-profile-retry');
+    if (retryBtn) {
+      retryBtn.addEventListener('click', () => {
+        const gen = state.auth.sessionGeneration;
+        state.simProfileState = 'loading';
+        syncInspectorUI();
+        renderProfileScreen();
+
+        clearProfileRetryTimer();
+        profileRetryTimerId = setTimeout(() => {
+          profileRetryTimerId = null;
+          // Guard against delayed result after sign-out or account switch (Spec 003 US2-3, FR-005)
+          if (gen !== state.auth.sessionGeneration || !state.auth.loggedIn || state.currentView !== 'profile') {
+            return;
+          }
+          if (state.simOffline) {
+            state.simProfileState = 'error';
+            syncInspectorUI();
+            renderProfileScreen();
+            showToast('当前离线，无法刷新个人信息；软件信息与退出登录仍可使用');
+            return;
+          }
+          state.simProfileState = 'success';
+          syncInspectorUI();
+          renderProfileScreen();
+          showToast('个人信息已刷新');
+        }, 420);
+      });
+    }
+
+    document.getElementById('btn-profile-signout').addEventListener('click', openSignOutConfirmDialog);
+  }
+
+  function openSignOutConfirmDialog() {
+    if (signingOutInFlight) return;
+
+    openSheet(`
+      <div class="sheet-panel" role="alertdialog" aria-modal="true" aria-labelledby="signout-dialog-title">
+        <div class="sheet-header">
+          <h3 id="signout-dialog-title">退出当前设备登录？</h3>
+          <button type="button" class="close-small-btn" id="signout-cancel-x" aria-label="取消退出">${ICONS.close}</button>
+        </div>
+        <div class="sheet-body">
+          <p class="screen-subtitle" style="margin:0;color:var(--text-primary);">
+            退出后将立即结束本机登录会话并返回登录页，清除本机缓存的个人资料与私有照片访问状态，并停止本机以当前账号发起新的分享。
+          </p>
+          <p class="field-helper">
+            你的账户、已加入的空间、已成功发布的照片以及其他设备上的登录均不会受到影响。
+          </p>
+          ${state.simOffline ? `
+            <div class="banner-box info">
+              <span>当前处于离线状态，确认后仍会立即清除本机登录态并退出。</span>
+            </div>
+          ` : ''}
+          <div class="btn-row signout-actions-row">
+            <button type="button" class="btn-secondary" id="signout-cancel">取消</button>
+            <button type="button" class="btn-danger-solid" id="signout-confirm">确认退出</button>
+          </div>
+        </div>
+      </div>
+    `, { centered: true });
+
+    document.getElementById('signout-cancel-x').addEventListener('click', closeSheet);
+    document.getElementById('signout-cancel').addEventListener('click', closeSheet);
+
+    const confirmBtn = document.getElementById('signout-confirm');
+    confirmBtn.addEventListener('click', () => {
+      if (signingOutInFlight || confirmBtn.disabled) return; // Single execution on rapid double-tap (FR-004)
+      confirmBtn.disabled = true;
+      confirmBtn.textContent = '正在退出…';
+      performLocalSignOut();
+    });
   }
 
   /* ------------------------------------------------------------------------
@@ -798,23 +1504,39 @@
      ------------------------------------------------------------------------ */
 
   function renderTimelineScreen() {
-    const space = getActiveSpace();
     const user = getCurrentUser();
+    if (!user) {
+      navigateTo('login', { silentGuard: true });
+      return;
+    }
+    const space = getActiveSpace();
 
     if (!space) {
       screenRoot.innerHTML = `
         <div class="timeline-screen">
           <div class="timeline-scroll">
-            <div class="empty-state-card" style="margin-top:48px;">
+            <header class="timeline-header">
+              <div class="auth-brand-mark">
+                <span class="brand-dot"></span>
+                <span>${escapeHtml(APP_INFO.name)}</span>
+              </div>
+              <div class="header-actions">
+                <button type="button" class="icon-circle-btn" id="btn-timeline-profile" aria-label="我的">
+                  ${ICONS.user}
+                </button>
+              </div>
+            </header>
+            <div class="empty-state-card" style="margin-top:20px;">
               <div class="empty-icon-circle">${ICONS.users}</div>
               <h3>尚未加入任何私人空间</h3>
-              <p>创建一个新的私人照片空间，或输入朋友发来的邀请码加入。</p>
+              <p>你好，${escapeHtml(user.name)}。创建一个新的私人照片空间，或输入朋友发来的邀请码加入。</p>
               <button type="button" class="btn-primary" id="btn-open-space-empty">创建或加入空间</button>
             </div>
           </div>
         </div>
       `;
       document.getElementById('btn-open-space-empty').addEventListener('click', openSpaceSheet);
+      document.getElementById('btn-timeline-profile').addEventListener('click', () => openProfileFrom({ view: 'timeline' }));
       return;
     }
 
@@ -971,6 +1693,9 @@
                 ${ICONS.sliders}
                 <span class="status-dot ${statusDotClass}"></span>
               </button>
+              <button type="button" class="icon-circle-btn" id="btn-timeline-profile" aria-label="我的">
+                ${ICONS.user}
+              </button>
             </div>
           </header>
 
@@ -1022,6 +1747,7 @@
     // Wire Timeline Events
     document.getElementById('btn-space-switcher').addEventListener('click', openSpaceSheet);
     document.getElementById('btn-share-settings').addEventListener('click', openShareSettingsSheet);
+    document.getElementById('btn-timeline-profile').addEventListener('click', () => openProfileFrom({ view: 'timeline' }));
     document.getElementById('btn-switch-map').addEventListener('click', () => navigateTo('map'));
 
     const handleShareTrigger = () => {
@@ -1185,8 +1911,12 @@
   function renderMapScreen() {
     destroyActiveGlobe();
 
-    const space = getActiveSpace();
     const user = getCurrentUser();
+    if (!user) {
+      navigateTo('login', { silentGuard: true });
+      return;
+    }
+    const space = getActiveSpace();
     if (!space) {
       navigateTo('timeline');
       return;
@@ -1245,9 +1975,14 @@
             <span class="count" id="map-pill-meta">· ${mapPhotos.length} 张 · Lv.${mapCamera.zoom.toFixed(0)}</span>
           </button>
 
-          <button type="button" class="icon-circle-btn" id="btn-map-settings" aria-label="每日分享设置">
-            ${ICONS.sliders}
-          </button>
+          <div class="map-top-right-group">
+            <button type="button" class="icon-circle-btn" id="btn-map-settings" aria-label="每日分享设置">
+              ${ICONS.sliders}
+            </button>
+            <button type="button" class="icon-circle-btn" id="btn-map-profile" aria-label="我的">
+              ${ICONS.user}
+            </button>
+          </div>
         </div>
 
         <!-- Bottom-Right Viewport Controls (Globe/Lv.19 Toggle, 3D Tilt, Zoom, Fit; No GPS tracking) -->
@@ -1570,6 +2305,7 @@
     document.getElementById('btn-map-spaces').addEventListener('click', openSpaceSheet);
     document.getElementById('btn-map-space-label').addEventListener('click', openSpaceSheet);
     document.getElementById('btn-map-settings').addEventListener('click', openShareSettingsSheet);
+    document.getElementById('btn-map-profile').addEventListener('click', () => openProfileFrom({ view: 'map' }));
     document.getElementById('btn-back-timeline').addEventListener('click', () => navigateTo('timeline'));
 
     document.getElementById('btn-map-share').addEventListener('click', () => {
@@ -2280,8 +3016,8 @@
 
   function openSpaceSheet() {
     const user = getCurrentUser();
+    if (!user) return;
     const accessible = getAccessibleSpaces();
-    const active = getActiveSpace();
 
     function renderSpaceManager() {
       const sp = getActiveSpace();
@@ -2295,6 +3031,20 @@
             <button type="button" class="close-small-btn" id="sp-close" aria-label="关闭">${ICONS.close}</button>
           </div>
           <div class="sheet-body">
+            <!-- Spec 003 FR-001: 1-tap "我的" Entry immediately visible in Space Selector -->
+            <div class="list-card">
+              <button type="button" class="list-row space-profile-entry" id="btn-sp-open-profile" aria-label="打开我的页面">
+                <div class="card-author">
+                  <span class="avatar-dot ${user.avatarClass || ''}">${escapeHtml(user.initial)}</span>
+                  <div class="list-row-text">
+                    <span class="list-row-title">我的 · ${escapeHtml(user.name)}</span>
+                    <span class="list-row-sub">${escapeHtml(user.email)}</span>
+                  </div>
+                </div>
+                <span class="entry-chevron" aria-hidden="true">${ICONS.chevronRight}</span>
+              </button>
+            </div>
+
             <!-- Joined Spaces List -->
             <div>
               <span class="field-label" style="display:block;margin-bottom:8px;">已加入的空间（各空间名额与相簿设置独立）</span>
@@ -2367,21 +3117,6 @@
                   <input id="input-new-space" type="text" maxlength="24" placeholder="输入空间名称，如 东京秋游" />
                 </div>
                 <button type="button" class="btn-compact-dark" id="btn-create-space">创建</button>
-              </div>
-            </div>
-
-            <!-- Account & Auth Flow Entry (always accessible even in compact mobile view) -->
-            <div class="list-card">
-              <div class="list-row">
-                <div class="list-row-text">
-                  <span class="list-row-title">当前账号：${escapeHtml(user.name)}</span>
-                  <span class="list-row-sub">${escapeHtml(user.email)}</span>
-                </div>
-                <button type="button" class="mini-pill-btn light" id="btn-sp-switch-role">切换角色</button>
-              </div>
-              <div class="list-row" style="gap:8px;">
-                <button type="button" class="btn-secondary" style="flex:1;min-height:42px;font-size:13px;" id="btn-sp-goto-login">登录页</button>
-                <button type="button" class="btn-secondary" style="flex:1;min-height:42px;font-size:13px;" id="btn-sp-goto-register">注册新账户</button>
               </div>
             </div>
           </div>
@@ -2502,17 +3237,10 @@
         render();
       });
 
-      document.getElementById('btn-sp-switch-role').addEventListener('click', () => {
-        state.activeRole = state.activeRole === 'owner' ? 'member' : 'owner';
-        mapCamera.selectedClusterKey = null;
-        closeSheet();
-        syncInspectorUI();
-        render();
-        showToast(`已切换账号为 ${getCurrentUser().name}`);
+      document.getElementById('btn-sp-open-profile').addEventListener('click', () => {
+        const originView = state.currentView === 'map' ? 'map' : 'timeline';
+        openProfileFrom({ view: originView, reopenSpaces: true });
       });
-
-      document.getElementById('btn-sp-goto-login').addEventListener('click', () => navigateTo('login'));
-      document.getElementById('btn-sp-goto-register').addEventListener('click', () => navigateTo('register'));
     }
 
     renderSpaceManager();
@@ -2531,6 +3259,10 @@
     document.getElementById('status-offline-badge').classList.toggle('hidden', !state.simOffline);
     document.getElementById('sim-clock-display').textContent = `模拟当前时间：${formatFullClock(state.now)}`;
 
+    if (!state.auth.loggedIn && isProtectedView(state.currentView)) {
+      state.currentView = 'login';
+    }
+
     switch (state.currentView) {
       case 'login':
         renderLoginScreen();
@@ -2538,8 +3270,11 @@
       case 'register':
         renderRegisterScreen();
         break;
-      case 'verify':
-        renderVerifyScreen();
+      case 'register_result':
+        renderRegisterResultScreen();
+        break;
+      case 'profile':
+        renderProfileScreen();
         break;
       case 'map':
         renderMapScreen();
@@ -2556,42 +3291,143 @@
       btn.classList.toggle('active', btn.dataset.goto === state.currentView);
     });
     document.querySelectorAll('#role-switcher .role-btn').forEach((btn) => {
-      btn.classList.toggle('active', btn.dataset.role === state.activeRole);
+      btn.classList.toggle('active', state.auth.loggedIn && btn.dataset.role === state.activeRole);
     });
-    document.getElementById('role-hint').textContent = state.activeRole === 'owner'
-      ? '林夏（创建者）：可重置邀请、首版不可直接退出自建空间；当前空间处于 24h 冷却中（可点快进 +24h 测试）。'
-      : '陈屿（普通成员）：当前可立即分享（自动模式）；可退出空间、不可重置邀请或修改他人照片位置。';
+
+    const user = getCurrentUser();
+    const roleHintEl = document.getElementById('role-hint');
+    if (roleHintEl) {
+      if (!user) {
+        roleHintEl.textContent = '当前未登录：访问时间线、地球页或「我的」均会拦截至登录页（Spec 003 US1-4 / FR-005）。';
+      } else if (state.activeRole === 'owner') {
+        roleHintEl.textContent = '林夏（创建者）：可重置邀请、首版不可直接退出自建空间；支持点击右上角图标进入「我的」。';
+      } else if (state.activeRole === 'member') {
+        roleHintEl.textContent = '陈屿（普通成员）：当前可立即分享（自动模式）；可退出空间，支持从三处入口进入「我的」。';
+      } else {
+        roleHintEl.textContent = `当前账号：${user.name}（${user.email}）· 无需加入空间也可随时打开「我的」。`;
+      }
+    }
+
+    const sessionStatusEl = document.getElementById('sim-session-status');
+    if (sessionStatusEl) {
+      sessionStatusEl.textContent = user
+        ? `已登录：${user.name}（${user.email}）`
+        : '未登录（本机已退出 · 其他设备会话保持在线）';
+    }
 
     document.getElementById('sim-empty-space').checked = state.simEmptySpace;
     document.getElementById('sim-map-error').checked = state.simMapError;
     document.getElementById('sim-offline').checked = state.simOffline;
     document.getElementById('sim-large-text').checked = state.simLargeText;
+
+    const longFieldsEl = document.getElementById('sim-profile-long');
+    if (longFieldsEl) longFieldsEl.checked = state.simProfileLongFields;
+
+    document.querySelectorAll('[data-profile-state]').forEach((btn) => {
+      btn.classList.toggle('active', btn.dataset.profileState === state.simProfileState);
+    });
+
+    document.querySelectorAll('[data-reg-outcome]').forEach((btn) => {
+      btn.classList.toggle('active', btn.dataset.regOutcome === state.simRegisterOutcome);
+    });
   }
 
   function bindInspectorControls() {
     document.querySelectorAll('#nav-quick-chips .chip-btn').forEach((btn) => {
-      btn.addEventListener('click', () => navigateTo(btn.dataset.goto));
+      btn.addEventListener('click', () => {
+        const target = btn.dataset.goto;
+        if (target === 'profile') {
+          if (state.currentView === 'timeline' || state.currentView === 'map') {
+            openProfileFrom({ view: state.currentView });
+          } else {
+            navigateTo('profile');
+          }
+          return;
+        }
+        navigateTo(target);
+      });
     });
 
     document.querySelectorAll('#role-switcher .role-btn').forEach((btn) => {
       btn.addEventListener('click', () => {
-        state.activeRole = btn.dataset.role;
+        const roleKey = btn.dataset.role;
+        const targetAcc = state.accounts.find((a) => a.roleKey === roleKey);
+        if (!targetAcc) return;
+        state.auth.sessionGeneration += 1;
+        state.auth.loggedIn = true;
+        state.auth.currentUserId = targetAcc.id;
+        state.auth.loginEmail = targetAcc.email;
+        state.activeRole = roleKey;
         mapCamera.selectedClusterKey = null;
         closeSheet();
+        if (state.currentView === 'login' || state.currentView === 'register' || state.currentView === 'register_result') {
+          state.currentView = 'timeline';
+        }
         syncInspectorUI();
         render();
-        showToast(`已切换为 ${getCurrentUser().name}`);
+        showToast(`已切换账号为 ${targetAcc.name}`);
       });
     });
 
+    document.querySelectorAll('[data-profile-state]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        state.simProfileState = btn.dataset.profileState;
+        syncInspectorUI();
+        if (state.currentView !== 'profile' && state.auth.loggedIn) {
+          openProfileFrom({ view: state.currentView === 'map' ? 'map' : 'timeline' });
+        } else {
+          render();
+        }
+      });
+    });
+
+    document.querySelectorAll('[data-reg-outcome]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        state.simRegisterOutcome = btn.dataset.regOutcome;
+        syncInspectorUI();
+        if (state.currentView !== 'register') {
+          navigateTo('register');
+        }
+      });
+    });
+
+    const longFieldsEl = document.getElementById('sim-profile-long');
+    if (longFieldsEl) {
+      longFieldsEl.addEventListener('change', (e) => {
+        state.simProfileLongFields = e.target.checked;
+        render();
+      });
+    }
+
+    const restartBtn = document.getElementById('btn-sim-restart');
+    if (restartBtn) {
+      restartBtn.addEventListener('click', () => {
+        // Simulate app process restart: memory passwords wiped, signed-out state stays signed out!
+        clearEphemeralAuthSecrets();
+        clearProfileRetryTimer();
+        profileReturnContext = null;
+        closeSheet();
+        if (!state.auth.loggedIn) {
+          state.currentView = 'login';
+          showToast('模拟应用重启：未登录态保持停留在登录页，无旧账号资料或密码恢复');
+        } else if (state.currentView === 'register') {
+          showToast('模拟应用重启：注册页内存中的密码与确认密码已清空');
+        } else {
+          showToast('模拟应用重启：当前登录会话保持有效，内存暂存密码已清空');
+        }
+        syncInspectorUI();
+        render();
+      });
+    }
+
     document.getElementById('btn-sim-24h').addEventListener('click', () => {
       state.now += 24 * HOUR_MS;
-      const space = getActiveSpace();
       const user = getCurrentUser();
-      const settings = getUserSettings(space, user.id);
+      const space = getActiveSpace();
+      const settings = user && space ? getUserSettings(space, user.id) : null;
       showToast('模拟时间快进 +24 小时：新一轮分享名额已就绪，昨日照片仍保留');
       // If user is in auto mode and unpaused, simulate auto scheduler!
-      if (space && settings && settings.mode === 'auto' && !settings.paused && isShareEligible(settings)) {
+      if (user && space && settings && settings.mode === 'auto' && !settings.paused && isShareEligible(settings)) {
         triggerAutoShare(space, user.id, '到达 24h 周期：已自动随机上传 1 张');
       } else {
         render();
@@ -2610,8 +3446,11 @@
     });
 
     document.getElementById('btn-sim-reset').addEventListener('click', () => {
+      clearProfileRetryTimer();
+      clearEphemeralAuthSecrets();
+      profileReturnContext = null;
+      signingOutInFlight = false;
       state = createInitialState();
-      registerEphemeral = null;
       resetCameraToSpaceLv19(getActiveSpace());
       closeSheet();
       syncInspectorUI();
@@ -2634,9 +3473,9 @@
       const wasOffline = state.simOffline;
       state.simOffline = e.target.checked;
       if (wasOffline && !state.simOffline && state.pendingAutoOfflineMissed) {
-        const space = getActiveSpace();
         const user = getCurrentUser();
-        if (space) {
+        const space = getActiveSpace();
+        if (user && space) {
           triggerAutoShare(space, user.id, '离线恢复：仅补发当前 1 张（不补发多周期）');
           return;
         }
@@ -2648,7 +3487,30 @@
       state.simLargeText = e.target.checked;
       render();
     });
+
+    // Support Escape key (Android system back / keyboard accessibility per Spec 003 FR-008)
+    document.addEventListener('keydown', (e) => {
+      if (e.key !== 'Escape') return;
+      if (!sheetPortal.classList.contains('hidden')) {
+        closeSheet();
+      } else if (state.currentView === 'profile') {
+        closeProfile();
+      } else if (state.currentView === 'register') {
+        navigateTo('login');
+      }
+    });
   }
+
+  // Expose read-only inspection & navigation helpers for verification scripts
+  window.__dailyGalleryPrototype = {
+    getState: () => state,
+    getMapCamera: () => ({ ...mapCamera }),
+    navigateTo,
+    openProfileFrom,
+    closeProfile,
+    openSpaceSheet,
+    openSignOutConfirmDialog,
+  };
 
   // Boot (Default Earth page camera opens directly at Level 19 regional map)
   bindInspectorControls();

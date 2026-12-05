@@ -1,18 +1,22 @@
 /* ==========================================================================
    Daily Gallery — Initial Demo State & Sample Data
-   Covers every entity in specs/001-daily-photo-spaces/spec.md:
-   - Users (Creator + Ordinary Member)
-   - Multiple independent Spaces (separate members, invites, photos, 24h quotas)
-   - Rolling 168h (7-day) photos: with location, without location, same-coordinate cluster,
-     and near-expiration photo to verify 168h removal
-   - Phone albums for Auto Share (authorized, partial auth, deleted/unavailable)
-   - Manual photo library candidates (with/without EXIF GPS)
+   Covers every entity in:
+   - specs/001-daily-photo-spaces/spec.md (Spaces, Timeline, Map, 24h/168h Share)
+   - specs/002-user-registration/spec.md (No-email registration + Email/Password login)
+   - specs/003-profile-page/spec.md (Profile info, Sign-out, App software info)
    ========================================================================== */
 
 (function (global) {
   const HOUR_MS = 60 * 60 * 1000;
   const BASE_NOW = new Date('2026-12-05T16:00:00+08:00').getTime();
 
+  const APP_INFO = {
+    name: 'Daily Gallery',
+    version: '0.1.0',
+    buildNumber: '20261205',
+  };
+
+  // Pre-seeded demo accounts (passwords are synthetic prototype-only credentials)
   const USERS = {
     owner: {
       id: 'u_linxia',
@@ -20,6 +24,7 @@
       initial: '夏',
       email: 'linxia@dailygallery.app',
       avatarClass: '',
+      roleKey: 'owner',
     },
     member: {
       id: 'u_chenyu',
@@ -27,6 +32,7 @@
       initial: '屿',
       email: 'chenyu@dailygallery.app',
       avatarClass: 'alt-1',
+      roleKey: 'member',
     },
     momo: {
       id: 'u_momo',
@@ -34,8 +40,62 @@
       initial: '墨',
       email: 'zhoumo@dailygallery.app',
       avatarClass: 'alt-2',
+      roleKey: null,
+    },
+    existing: {
+      id: 'u_existing',
+      name: '林栖',
+      initial: '栖',
+      email: 'existing@example.com',
+      avatarClass: 'alt-2',
+      roleKey: null,
     },
   };
+
+  function createInitialAccounts() {
+    return [
+      {
+        id: USERS.owner.id,
+        name: USERS.owner.name,
+        initial: USERS.owner.initial,
+        email: USERS.owner.email,
+        password: 'dailygallery2026',
+        avatarClass: USERS.owner.avatarClass,
+        roleKey: 'owner',
+        profileComplete: true,
+      },
+      {
+        id: USERS.member.id,
+        name: USERS.member.name,
+        initial: USERS.member.initial,
+        email: USERS.member.email,
+        password: 'dailygallery2026',
+        avatarClass: USERS.member.avatarClass,
+        roleKey: 'member',
+        profileComplete: true,
+      },
+      {
+        id: USERS.momo.id,
+        name: USERS.momo.name,
+        initial: USERS.momo.initial,
+        email: USERS.momo.email,
+        password: 'dailygallery2026',
+        avatarClass: USERS.momo.avatarClass,
+        roleKey: null,
+        profileComplete: true,
+      },
+      {
+        id: USERS.existing.id,
+        name: USERS.existing.name,
+        initial: USERS.existing.initial,
+        email: USERS.existing.email,
+        password: 'existing-pass-15',
+        avatarClass: USERS.existing.avatarClass,
+        roleKey: null,
+        profileComplete: true,
+      },
+    ];
+  }
 
   // Device photo library (never modified/deleted by app per FR-022)
   const DEVICE_ALBUMS = [
@@ -152,29 +212,36 @@
   function createInitialState() {
     return {
       now: BASE_NOW,
-      currentView: 'timeline', // login | register | verify | timeline | map
-      activeRole: 'owner', // owner | member
+      currentView: 'timeline', // login | register | register_result | timeline | map | profile
+      activeRole: 'owner', // owner | member | custom
       activeSpaceId: 'sp_weekend',
       simEmptySpace: false,
       simMapError: false,
       simOffline: false,
       simLargeText: false,
+      simProfileState: 'success', // success | loading | error
+      simProfileLongFields: false,
+      simRegisterOutcome: 'normal', // normal | timeout_unknown | profile_failed
       pendingAutoOfflineMissed: false,
 
-      // Auth & Registration flow state (passwords never persisted across screen exit)
+      // Server-side simulated account registry (preserved across sign-out per Spec 003 FR-006)
+      accounts: createInitialAccounts(),
+
+      // Auth & Registration flow state (passwords NEVER persisted across screen exit per Spec 002 FR-013)
       auth: {
         loggedIn: true,
+        currentUserId: USERS.owner.id,
+        sessionGeneration: 1,
+        otherDeviceActive: true,
         loginEmail: '',
-        loginCodeSent: false,
         registerDraft: {
           email: '',
           username: '',
         },
-        verifyContext: {
-          email: 'nova@example.com',
-          username: 'Nova 🧑‍🚀',
-          cooldownSec: 0,
-        },
+        // Tracks recoverable / unknown / profile-incomplete registration attempts without storing password
+        pendingRegistration: null,
+        // Unified post-registration screen context (zero verification email, anti-enumeration)
+        registerResult: null,
       },
 
       spaces: [
@@ -339,14 +406,21 @@
     };
   }
 
-  global.DailyGalleryData = {
+  const dataApi = {
     HOUR_MS,
     BASE_NOW,
+    APP_INFO,
     USERS,
     DEVICE_ALBUMS,
     DEVICE_LIBRARY,
     MAP_LANDMARKS,
     DEFAULT_GLOBE_REGION,
+    createInitialAccounts,
     createInitialState,
   };
-})(window);
+
+  global.DailyGalleryData = dataApi;
+  if (typeof module !== 'undefined' && module.exports) {
+    module.exports = dataApi;
+  }
+})(typeof window !== 'undefined' ? window : globalThis);
