@@ -41,11 +41,15 @@ void main() {
     final fields = find.byType(TextFormField);
     await tester.enterText(fields.at(0), 'NEW@example.com');
     await tester.enterText(fields.at(1), '林夏');
-    await tester.enterText(fields.at(2), 'long demo password');
+    await tester.enterText(fields.at(2), '123456789');
+    await tester.enterText(fields.at(3), '123456789');
+    await tapText(tester, '创建账户');
+    expect(find.text('密码须至少 10 个字符且不超过 72 个 UTF-8 字节'), findsOneWidget);
+    await tester.enterText(fields.at(2), '1234567890');
     await tester.enterText(fields.at(3), 'different password');
     await tapText(tester, '创建账户');
     expect(find.text('两次输入的密码不一致'), findsOneWidget);
-    await tester.enterText(fields.at(3), 'long demo password');
+    await tester.enterText(fields.at(3), '1234567890');
     await tapText(tester, '创建账户');
     await tester.pumpAndSettle(const Duration(milliseconds: 300));
     expect(find.text('可前往登录'), findsOneWidget);

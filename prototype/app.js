@@ -901,7 +901,7 @@
                 id="reg-password"
                 type="${f.showPwd ? 'text' : 'password'}"
                 autocomplete="new-password"
-                placeholder="至少 15 个字符"
+                placeholder="至少 10 个字符"
                 value="${escapeHtml(f.password)}"
                 aria-required="true"
                 aria-describedby="helper-password err-password"
@@ -914,7 +914,7 @@
                 aria-pressed="${f.showPwd ? 'true' : 'false'}"
               >${f.showPwd ? ICONS.eyeOff : ICONS.eye}</button>
             </div>
-            <p class="field-helper" id="helper-password">至少 15 个字符且不超过 72 个 UTF-8 字节，允许空格与中文，不强制大小写混合。</p>
+            <p class="field-helper" id="helper-password">至少 10 个字符且不超过 72 个 UTF-8 字节，允许空格与中文，不强制大小写混合。</p>
             <p class="field-error hidden" id="err-password" role="alert">${ICONS.alert}<span></span></p>
           </div>
 
