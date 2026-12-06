@@ -6,6 +6,7 @@ import 'package:flutter/material.dart';
 import '../scope.dart';
 import '../widgets/photo_image.dart';
 import 'photo_detail_screen.dart';
+import 'photo_expiry_label.dart';
 
 /// Timeline home: space selector, daily sharing status card and a vertical
 /// 168-hour photo stream grouped by day.
@@ -522,7 +523,7 @@ class _TimelinePhotoCard extends StatelessWidget {
                         ),
                         const SizedBox(width: 5),
                         Text(
-                          _expiryLabel(left),
+                          photoExpiryLabel(left),
                           style: const TextStyle(
                             color: Colors.white,
                             fontSize: 11,
@@ -654,12 +655,6 @@ String _groupLabel(DateTime utc) {
   if (days <= 0) return '24 小时内';
   if (days == 1) return '昨天 · 1 天前';
   return '$days 天前';
-}
-
-String _expiryLabel(Duration left) {
-  if (left.isNegative) return '已到期';
-  if (left.inHours >= 1) return '${left.inHours} 小时后到期';
-  return '${left.inMinutes} 分钟后到期';
 }
 
 String _formatClock(DateTime utc) {
