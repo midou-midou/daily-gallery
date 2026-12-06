@@ -6,6 +6,7 @@ import 'package:latlong2/latlong.dart';
 import '../scope.dart';
 import '../widgets/location_sheet.dart';
 import '../widgets/photo_image.dart';
+import 'photo_expiry_label.dart';
 
 /// Full-screen lightbox: dark stage, uncropped photo and author/location
 /// actions. Only the author can add or edit a location.
@@ -112,7 +113,9 @@ class _PhotoDetailScreenState extends State<PhotoDetailScreen> {
                         ),
                         const Spacer(),
                         Text(
-                          _expiry(photo.expiresAt),
+                          photoExpiryLabel(
+                            photo.expiresAt.difference(DateTime.now()),
+                          ),
                           style: const TextStyle(
                             color: Colors.white70,
                             fontSize: 12,
@@ -296,11 +299,4 @@ String _formatDate(DateTime value) {
   final hour = local.hour.toString().padLeft(2, '0');
   final minute = local.minute.toString().padLeft(2, '0');
   return '${local.year}-$month-$day $hour:$minute';
-}
-
-String _expiry(DateTime expiresAt) {
-  final left = expiresAt.difference(DateTime.now().toUtc());
-  if (left.isNegative) return '已到期';
-  if (left.inHours >= 1) return '${left.inHours} 小时后到期';
-  return '${left.inMinutes} 分钟后到期';
 }

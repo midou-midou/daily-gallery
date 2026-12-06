@@ -11,6 +11,7 @@ import 'package:webview_flutter/webview_flutter.dart';
 import '../scope.dart';
 import '../widgets/photo_image.dart';
 import 'photo_detail_screen.dart';
+import 'photo_expiry_label.dart';
 
 /// Full-bleed Earth/Map page. The visual language follows the prototype:
 /// white circular controls, yellow-ringed photo markers and floating cards.
@@ -258,7 +259,7 @@ class _MapTabState extends State<MapTab> {
                             ),
                             const SizedBox(height: 3),
                             Text(
-                              '${_formatDate(photo.publishedAt)} · ${_expiry(photo.expiresAt)}',
+                              '${_formatDate(photo.publishedAt)} · ${photoExpiryLabel(photo.expiresAt.difference(DateTime.now()))}',
                               style: const TextStyle(
                                 fontSize: 12,
                                 color: GalleryColors.inkSecondary,
@@ -639,7 +640,7 @@ class _PhotoPreviewCard extends StatelessWidget {
                 ),
                 const SizedBox(height: 3),
                 Text(
-                  _expiry(photo.expiresAt),
+                  photoExpiryLabel(photo.expiresAt.difference(DateTime.now())),
                   style: const TextStyle(
                     fontSize: 12,
                     color: GalleryColors.inkMuted,
@@ -755,11 +756,4 @@ class _MapStateCard extends StatelessWidget {
 String _formatDate(DateTime utc) {
   final local = utc.toLocal();
   return '${local.month}/${local.day} ${local.hour.toString().padLeft(2, '0')}:${local.minute.toString().padLeft(2, '0')}';
-}
-
-String _expiry(DateTime expiresAt) {
-  final left = expiresAt.difference(DateTime.now().toUtc());
-  if (left.isNegative) return '已到期';
-  if (left.inHours >= 1) return '${left.inHours} 小时后到期';
-  return '${left.inMinutes} 分钟后到期';
 }
