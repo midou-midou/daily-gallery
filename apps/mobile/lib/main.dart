@@ -36,6 +36,20 @@ Future<void> main() async {
   runApp(DailyGalleryApp(auth: auth));
 }
 
+/// Extracts the invite token from `https://dailygallery.app/join/<token>`.
+/// Kept pure so cold-start and warm-start handling share the exact rules.
+String? inviteTokenFromUri(Uri uri) {
+  final path = uri.pathSegments;
+  if (uri.scheme != 'https' ||
+      uri.host != 'dailygallery.app' ||
+      path.length != 2 ||
+      path.first != 'join' ||
+      !RegExp(r'^[a-zA-Z0-9_-]+$').hasMatch(path.last)) {
+    return null;
+  }
+  return path.last;
+}
+
 class DailyGalleryApp extends StatefulWidget {
   const DailyGalleryApp({super.key, required this.auth});
 
@@ -60,22 +74,28 @@ class _DailyGalleryAppState extends State<DailyGalleryApp> {
     _hadSession = widget.auth.session != null;
     widget.auth.addListener(_onAuthChanged);
     _links = AppLinks().uriLinkStream.listen(
-      (uri) {
-        final path = uri.pathSegments;
-        if (uri.scheme != 'https' ||
-            uri.host != 'dailygallery.app' ||
-            path.length != 2 ||
-            path.first != 'join' ||
-            !RegExp(r'^[a-zA-Z0-9_-]+$').hasMatch(path.last)) {
-          return;
-        }
-        _pendingInvite = path.last;
-        _openInvite();
-      },
+      _handleIncomingLink,
       onError: (Object error) {
         debugPrint('Unable to receive an invitation link.');
       },
     );
+    unawaited(_readInitialLink());
+  }
+
+  Future<void> _readInitialLink() async {
+    try {
+      final uri = await AppLinks().getInitialLink();
+      if (uri != null) _handleIncomingLink(uri);
+    } catch (error) {
+      debugPrint('Unable to read the initial invitation link.');
+    }
+  }
+
+  void _handleIncomingLink(Uri uri) {
+    final token = inviteTokenFromUri(uri);
+    if (token == null) return;
+    _pendingInvite = token;
+    _openInvite();
   }
 
   void _onAuthChanged() {
