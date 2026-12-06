@@ -33,7 +33,8 @@ class _SpacesScreenState extends State<SpacesScreen> {
   Future<List<Space>> _load() => GalleryScope.of(context).api.client.spaces();
 
   Future<void> _refresh() async {
-    final future = _load();
+    if (GalleryScope.of(context).auth.session == null) return;
+    final future = _load()..ignore();
     setState(() => _future = future);
     await future;
   }
@@ -78,7 +79,6 @@ class _SpacesScreenState extends State<SpacesScreen> {
       await Navigator.of(context).push(
         MaterialPageRoute<void>(builder: (_) => SpaceScreen(space: space)),
       );
-      if (mounted) await _refresh();
     } catch (error) {
       if (mounted) _showError('创建空间失败', error);
     }
