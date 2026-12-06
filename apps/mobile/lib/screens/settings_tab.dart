@@ -2,8 +2,10 @@ import 'package:daily_gallery_api_client/daily_gallery_api_client.dart';
 import 'package:daily_gallery_design_system/daily_gallery_design_system.dart';
 import 'package:daily_gallery_domain/daily_gallery_domain.dart';
 import 'package:flutter/material.dart';
+import 'package:photo_manager/photo_manager.dart';
 
 import '../scope.dart';
+import '../sharing/album_sources.dart';
 import '../sharing/auto_share.dart';
 import 'publish_sheet.dart';
 
@@ -32,6 +34,10 @@ class _SharingSettingsSheetState extends State<SharingSettingsSheet> {
   SharingState? _sharing;
   bool _loading = true;
   bool _saving = false;
+  bool _albumsLoading = false;
+  bool _photoAccess = false;
+  List<AssetPathEntity> _albums = const [];
+  Set<String> _selectedAlbums = {};
   String? _error;
 
   @override
@@ -50,7 +56,9 @@ class _SharingSettingsSheetState extends State<SharingSettingsSheet> {
     try {
       final sharing = await GalleryScope.of(context).api.client
           .sharing(widget.space.id);
-      if (mounted) setState(() => _sharing = sharing);
+      if (!mounted) return;
+      setState(() => _sharing = sharing);
+      if (sharing.mode == 'automatic') await _loadAlbums();
     } catch (error) {
       if (mounted) setState(() => _error = '$error');
     } finally {
@@ -70,7 +78,9 @@ class _SharingSettingsSheetState extends State<SharingSettingsSheet> {
         autoLocation: autoLocation,
         mode: mode,
       );
-      if (mounted) setState(() => _sharing = next);
+      if (!mounted) return;
+      setState(() => _sharing = next);
+      if (mode == 'automatic') await _loadAlbums();
     } catch (_) {
       if (!mounted) return;
       ScaffoldMessenger.of(context)
@@ -111,7 +121,7 @@ class _SharingSettingsSheetState extends State<SharingSettingsSheet> {
       );
       if (confirmed != true || !mounted) return;
     }
-    await _patch(mode: mode);
+    await _patch(mode: mode, paused: mode == 'manual' ? false : null);
   }
 
   Future<void> _openManualPicker() async {
@@ -123,8 +133,11 @@ class _SharingSettingsSheetState extends State<SharingSettingsSheet> {
     if (_saving) return;
     setState(() => _saving = true);
     try {
-      final photo = await AutoShare(GalleryScope.of(context).api.client)
-          .shareIfDue(widget.space);
+      final scope = GalleryScope.of(context);
+      final userId = scope.auth.userId;
+      if (userId == null) return;
+      final photo = await AutoShare(scope.api.client)
+          .shareIfDue(widget.space, userId: userId);
       if (!mounted) return;
       if (photo != null) {
         Navigator.pop(context);
@@ -141,6 +154,93 @@ class _SharingSettingsSheetState extends State<SharingSettingsSheet> {
     } finally {
       if (mounted) setState(() => _saving = false);
     }
+  }
+
+  Future<void> _loadAlbums({bool request = false}) async {
+    if (_albumsLoading) return;
+    final userId = GalleryScope.of(context).auth.userId;
+    if (userId == null) return;
+    setState(() => _albumsLoading = true);
+    try {
+      final permission = request
+          ? await PhotoManager.requestPermissionExtend(
+              requestOption: photoReadPermission,
+            )
+          : await PhotoManager.getPermissionState(
+              requestOption: photoReadPermission,
+            );
+      final selected = await loadAlbumSources(userId, widget.space.id);
+      final albums = permission.hasAccess
+          ? await PhotoManager.getAssetPathList(type: RequestType.image)
+          : <AssetPathEntity>[];
+      if (!mounted) return;
+      setState(() {
+        _photoAccess = permission.hasAccess;
+        _albums = albums;
+        _selectedAlbums = selected;
+      });
+    } on Exception {
+      if (mounted) {
+        setState(() => _albums = const []);
+        ScaffoldMessenger.of(context)
+            .showSnackBar(const SnackBar(content: Text('暂时无法读取相簿，请重试。')));
+      }
+    } finally {
+      if (mounted) setState(() => _albumsLoading = false);
+    }
+  }
+
+  Future<void> _toggleAlbum(String id, bool selected) async {
+    final sharing = _sharing;
+    final scope = GalleryScope.of(context);
+    final userId = scope.auth.userId;
+    if (sharing == null || userId == null || _saving) return;
+    final previous = _selectedAlbums;
+    final next = {...previous};
+    if (selected) {
+      next.add(id);
+    } else {
+      next.remove(id);
+    }
+    setState(() => _saving = true);
+    try {
+      final updated = await scope.api.client.patchSharing(
+        widget.space.id,
+        expectedRevision: sharing.revision,
+        sourcesChanged: true,
+      );
+      await saveAlbumSources(userId, widget.space.id, next);
+      if (!mounted) return;
+      setState(() {
+        _sharing = updated;
+        _selectedAlbums = next;
+      });
+    } catch (_) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context)
+          .showSnackBar(const SnackBar(content: Text('无法保存相簿范围，请重试。')));
+      await _load();
+    } finally {
+      if (mounted) setState(() => _saving = false);
+    }
+  }
+
+  Future<void> _setAutoLocation(bool value) async {
+    if (value) {
+      try {
+        await PhotoManager.requestPermissionExtend(
+          requestOption: const PermissionRequestOption(
+            androidPermission: AndroidPermission(
+              type: RequestType.image,
+              mediaLocation: true,
+            ),
+          ),
+        );
+      } on Exception {
+        if (!mounted) return;
+      }
+    }
+    if (mounted) await _patch(autoLocation: value);
   }
 
   @override
@@ -270,9 +370,7 @@ class _SharingSettingsSheetState extends State<SharingSettingsSheet> {
                 SwitchListTile(
                   contentPadding: EdgeInsets.zero,
                   value: sharing.autoLocation,
-                  onChanged: _saving
-                      ? null
-                      : (value) => _patch(autoLocation: value),
+                  onChanged: _saving ? null : _setAutoLocation,
                   title: const Text('自动共享照片拍摄位置'),
                   subtitle: const Text('默认关闭；关闭时随机照片仅进时间线、不打点'),
                 ),
@@ -285,46 +383,35 @@ class _SharingSettingsSheetState extends State<SharingSettingsSheet> {
             style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600),
           ),
           const SizedBox(height: 8),
-          Container(
-            padding: const EdgeInsets.all(14),
-            decoration: BoxDecoration(
-              color: GalleryColors.surface,
-              borderRadius: BorderRadius.circular(20),
-              border: Border.all(color: GalleryColors.borderHairline),
+          if (_albumsLoading) const LinearProgressIndicator(),
+          if (!_albumsLoading && !_photoAccess)
+            OutlinedButton(
+              onPressed: () => _loadAlbums(request: true),
+              child: const Text('授权访问相册'),
             ),
-            child: const Row(
-              children: [
-                Icon(Icons.photo_library_outlined, size: 20),
-                SizedBox(width: 10),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        '系统相册（已授权范围）',
-                        style: TextStyle(
-                          fontSize: 14,
-                          fontWeight: FontWeight.w600,
-                        ),
-                      ),
-                      SizedBox(height: 2),
-                      Text(
-                        '仅抽取已授权的可读静态图片；多相册重复照片自动去重，并排除上次分享的同一张。',
-                        style: TextStyle(
-                          fontSize: 12,
-                          height: 1.45,
-                          color: GalleryColors.inkSecondary,
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-              ],
+          if (!_albumsLoading && _photoAccess && _albums.isEmpty)
+            const Text('没有可访问的相簿。'),
+          for (final album in _albums)
+            CheckboxListTile(
+              contentPadding: EdgeInsets.zero,
+              title: Text(album.name),
+              value: _selectedAlbums.contains(album.id),
+              onChanged: _saving
+                  ? null
+                  : (value) => _toggleAlbum(album.id, value == true),
             ),
-          ),
+          if (_selectedAlbums.any(
+            (id) => !_albums.any((album) => album.id == id),
+          ))
+            const Text('部分已选相簿当前不可访问。'),
           const SizedBox(height: 16),
           FilledButton.icon(
-            onPressed: canShare && !_saving ? _runAutoNow : null,
+            onPressed:
+                canShare &&
+                    !_saving &&
+                    _albums.any((album) => _selectedAlbums.contains(album.id))
+                ? _runAutoNow
+                : null,
             icon: const Icon(Icons.shuffle, size: 18),
             label: Text(
               sharing.paused

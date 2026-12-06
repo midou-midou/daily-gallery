@@ -1,0 +1,98 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src https://*.basemaps.cartocdn.com;">
+  <style>
+    html, body, canvas { width: 100%; height: 100%; margin: 0; overflow: hidden; }
+    canvas { display: block; touch-action: none; }
+    #markers { position: absolute; inset: 0; pointer-events: none; }
+    #markers button {
+      position: absolute; transform: translate(-50%, -50%); pointer-events: auto;
+      border: 3px solid #f4c84a; border-radius: 100%; min-width: 40px;
+      height: 40px; background: #fff; color: #242424; font: bold 15px sans-serif;
+    }
+  </style>
+</head>
+<body>
+  <canvas aria-label="地球与区域地图"></canvas>
+  <div id="markers"></div>
+  <script>/* GLOBE_ENGINE */</script>
+  <script>
+    const canvas = document.querySelector('canvas');
+    const overlay = document.querySelector('#markers');
+    let photos = [];
+    let center = {lat: 31.2304, lng: 121.4737};
+    let lastTelemetry;
+    const send = message => GalleryMap.postMessage(JSON.stringify(message));
+
+    function render() {
+      const telemetry = globe.formatTelemetry();
+      const report = {
+        zoom: 'Lv.' + telemetry.zoom.toFixed(telemetry.isGlobeView ? 2 : 1),
+        altitude: telemetry.altLabel,
+        coords: telemetry.coordLabel, globe: telemetry.isGlobeView,
+        tilted: globe.camera.pitch > 12
+      };
+      const serialized = JSON.stringify(report);
+      if (serialized !== lastTelemetry) {
+        lastTelemetry = serialized;
+        send(report);
+      }
+
+      const groups = [];
+      for (const photo of photos) {
+        const {x, y, visible} = globe.project(photo.location.lat, photo.location.lng);
+        if (!visible || x < 0 || x > globe.width || y < 0 || y > globe.height) continue;
+        const group = groups.find(g => Math.hypot(g.x - x, g.y - y) < 36);
+        if (group) group.ids.push(photo.id);
+        else groups.push({x, y, ids: [photo.id]});
+      }
+      for (let index = 0; index < groups.length; index++) {
+        const group = groups[index];
+        let button = overlay.children[index];
+        if (!button) {
+          button = document.createElement('button');
+          overlay.append(button);
+        }
+        button.style.left = group.x + 'px';
+        button.style.top = group.y + 'px';
+        const label = group.ids.length > 1 ? String(group.ids.length) : '●';
+        if (button.textContent !== label) button.textContent = label;
+        button.setAttribute('aria-label', '查看 ' + group.ids.length + ' 张照片');
+        button.onclick = () => send({ids: group.ids});
+      }
+      while (overlay.children.length > groups.length) overlay.lastElementChild.remove();
+    }
+
+    const globe = new DailyGalleryGlobe.CesiumStyleGlobe({
+      canvas, width: innerWidth, height: innerHeight,
+      camera: {...center, zoom: 19, pitch: 43, heading: 0},
+      onCameraChange: render,
+      onTap: () => send({dismiss: true})
+    });
+    addEventListener('resize', () => { globe.resize(innerWidth, innerHeight); render(); });
+    window.galleryMap = {
+      setPhotos(next, focus) {
+        photos = next;
+        if (photos.length) center = photos[0].location;
+        globe.setPhotos(photos);
+        if (focus && photos.length) globe.flyTo({...center, zoom: 19, pitch: 43});
+        render();
+      },
+      focus(id) {
+        const photo = photos.find(candidate => candidate.id === id);
+        if (photo) globe.flyTo({...photo.location, zoom: 19, pitch: 28});
+      },
+      toggle() { globe.toggleGlobeRegional(center); },
+      tilt() { globe.toggleTilt(); },
+      zoom(delta) { globe.zoomBy(delta); },
+      fit() {
+        if (photos.length) globe.fitBounds(photos.map(photo => photo.location));
+      }
+    };
+    render();
+  </script>
+</body>
+</html>

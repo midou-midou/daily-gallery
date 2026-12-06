@@ -213,12 +213,14 @@ class DailyGalleryClient {
     return InviteView.fromJson(json);
   }
 
-  Future<void> join({String? token, String? code}) async {
-    await _json(
+  Future<Space?> join({String? token, String? code}) async {
+    final json = await _json(
       'POST',
       '/memberships/join',
       body: {if (token != null) 'token': token, if (code != null) 'code': code},
     );
+    final space = json['space'];
+    return space is Map<String, dynamic> ? Space.fromJson(space) : null;
   }
 
   Future<SharingState> sharing(String spaceId) async {
@@ -232,12 +234,14 @@ class DailyGalleryClient {
     bool? paused,
     bool? autoLocation,
     String? mode,
+    bool sourcesChanged = false,
   }) async {
     final json = await _json(
       'PATCH',
       '/spaces/$spaceId/sharing',
       body: {
         'expected_revision': expectedRevision,
+        if (sourcesChanged) 'sources_changed': true,
         if (paused != null) 'paused': paused,
         if (autoLocation != null) 'auto_location': autoLocation,
         if (mode != null) 'mode': mode,

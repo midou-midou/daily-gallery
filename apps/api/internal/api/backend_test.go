@@ -143,3 +143,44 @@ func TestAuthenticatedSpaceControls(t *testing.T) {
 		t.Fatalf("unexpected spaces: %+v", body.Items)
 	}
 }
+
+func TestJoinByInviteLinkAndRejectResetToken(t *testing.T) {
+	handler := New(nil).Handler()
+	request := func(method, path, token, body string, status int) []byte {
+		t.Helper()
+		req := httptest.NewRequest(method, path, strings.NewReader(body))
+		req.Header.Set("Authorization", "Bearer "+token)
+		rec := httptest.NewRecorder()
+		handler.ServeHTTP(rec, req)
+		if rec.Code != status {
+			t.Fatalf("%s %s = %d, want %d: %s", method, path, rec.Code, status, rec.Body.String())
+		}
+		return rec.Body.Bytes()
+	}
+
+	var space Space
+	if err := json.Unmarshal(request("POST", "/v1/spaces", "dev-alice", `{"name":"Invite test"}`, 201), &space); err != nil {
+		t.Fatal(err)
+	}
+	path := "/v1/spaces/" + space.ID + "/invite"
+	var invite Invite
+	if err := json.Unmarshal(request("GET", path, "dev-alice", "", 200), &invite); err != nil {
+		t.Fatal(err)
+	}
+	token, ok := strings.CutPrefix(invite.Link, inviteLinkPrefix)
+	if !ok || token == "" {
+		t.Fatalf("unexpected invite link %q", invite.Link)
+	}
+	body := `{"token":"` + token + `"}`
+	var result struct {
+		Space Space `json:"space"`
+	}
+	if err := json.Unmarshal(request("POST", "/v1/memberships/join", "dev-bob", body, 200), &result); err != nil {
+		t.Fatal(err)
+	}
+	if result.Space.ID != space.ID {
+		t.Fatalf("joined space = %q, want %q", result.Space.ID, space.ID)
+	}
+	request("POST", path+"/reset", "dev-alice", "", 201)
+	request("POST", "/v1/memberships/join", "dev-bob", body, 404)
+}

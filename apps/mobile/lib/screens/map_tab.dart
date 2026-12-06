@@ -1,11 +1,12 @@
 import 'dart:async';
+import 'dart:convert';
 import 'dart:ui' show ImageFilter;
 
 import 'package:daily_gallery_design_system/daily_gallery_design_system.dart';
 import 'package:daily_gallery_domain/daily_gallery_domain.dart';
 import 'package:flutter/material.dart';
-import 'package:flutter_map/flutter_map.dart';
-import 'package:latlong2/latlong.dart';
+import 'package:flutter/services.dart';
+import 'package:webview_flutter/webview_flutter.dart';
 
 import '../scope.dart';
 import '../widgets/photo_image.dart';
@@ -17,14 +18,18 @@ class MapTab extends StatefulWidget {
   const MapTab({
     super.key,
     required this.space,
-    required this.onOpenSpaces,
+    required this.active,
     required this.onOpenSettings,
+    required this.onOpenSpaces,
+    required this.onBack,
     required this.onOpenProfile,
   });
 
   final Space space;
-  final VoidCallback onOpenSpaces;
+  final bool active;
   final VoidCallback onOpenSettings;
+  final VoidCallback onOpenSpaces;
+  final VoidCallback onBack;
   final VoidCallback onOpenProfile;
 
   @override
@@ -32,55 +37,125 @@ class MapTab extends StatefulWidget {
 }
 
 class _MapTabState extends State<MapTab> {
-  static const _initialCenter = LatLng(31.2304, 121.4737);
-  final _controller = MapController();
-  final _photos = <Photo>[];
-  Timer? _debounce;
+  WebViewController? _controller;
+  List<Photo> _photos = const [];
+  bool _ready = false;
   bool _loading = true;
+  bool _focused = false;
   Object? _error;
   Photo? _selected;
-  LatLng _center = _initialCenter;
-  double _zoom = 16.5;
+  String _zoomLabel = 'Lv.19.0';
+  String _altitude = '';
+  String _coordinates = '';
+  bool _globe = false;
   bool _tilted = true;
 
   @override
   void initState() {
     super.initState();
-    WidgetsBinding.instance.addPostFrameCallback((_) => _load());
+    if (widget.active) _activate();
   }
 
   @override
-  void dispose() {
-    _debounce?.cancel();
-    super.dispose();
+  void didUpdateWidget(MapTab oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (!oldWidget.active && widget.active) _activate();
   }
 
-  void _schedule() {
-    _debounce?.cancel();
-    _debounce = Timer(const Duration(milliseconds: 450), _load);
+  void _activate() {
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted || !widget.active) return;
+      if (_controller == null) unawaited(_initializeMap());
+      unawaited(_load());
+    });
+  }
+
+  Future<void> _initializeMap() async {
+    try {
+      final (html, engine) = await (
+        rootBundle.loadString('assets/map.html'),
+        rootBundle.loadString('assets/globe.js'),
+      ).wait;
+      if (!mounted) return;
+      final controller = WebViewController();
+      await controller.setJavaScriptMode(JavaScriptMode.unrestricted);
+      await controller.addJavaScriptChannel(
+        'GalleryMap',
+        onMessageReceived: _onMessage,
+      );
+      await controller.setNavigationDelegate(
+        NavigationDelegate(
+          onNavigationRequest: (request) => request.url == 'about:blank'
+              ? NavigationDecision.navigate
+              : NavigationDecision.prevent,
+          onPageFinished: (_) {
+            if (!mounted) return;
+            setState(() => _ready = true);
+            unawaited(_syncPhotos());
+          },
+        ),
+      );
+      if (!mounted) return;
+      setState(() => _controller = controller);
+      await controller.loadHtmlString(
+        html.replaceFirst('/* GLOBE_ENGINE */', engine),
+      );
+    } catch (error) {
+      if (mounted) setState(() => _error = error);
+    }
+  }
+
+  Future<void> _run(String command) async {
+    if (!_ready) return;
+    try {
+      await _controller?.runJavaScript(command);
+    } catch (error) {
+      if (mounted) setState(() => _error = error);
+    }
+  }
+
+  Future<void> _syncPhotos() async {
+    if (!_ready) return;
+    final coordinates = [
+      for (final photo in _photos)
+        {
+          'id': photo.id,
+          'location': {
+            'lat': photo.location!.latitude,
+            'lng': photo.location!.longitude,
+          },
+        },
+    ];
+    final focus = !_focused && _photos.isNotEmpty;
+    _focused = _focused || focus;
+    await _run(
+      'window.galleryMap.setPhotos(${jsonEncode(coordinates)}, $focus)',
+    );
   }
 
   Future<void> _load() async {
-    final bounds = _controller.camera.visibleBounds;
-    final bbox =
-        '${bounds.southWest.longitude},${bounds.southWest.latitude},'
-        '${bounds.northEast.longitude},${bounds.northEast.latitude}';
-    if (mounted) {
-      setState(() {
-        _loading = true;
-        _error = null;
-      });
-    }
+    if (!mounted) return;
+    setState(() {
+      _loading = true;
+      _error = null;
+    });
     try {
-      final page = await GalleryScope.of(context).api.client
-          .mapPhotos(widget.space.id, bbox: bbox, limit: 100);
-      if (mounted) {
-        setState(() {
-          _photos
-            ..clear()
-            ..addAll(page.items);
-        });
-      }
+      final api = GalleryScope.of(context).api.client;
+      final photos = <Photo>[];
+      String? cursor;
+      do {
+        final page = await api.mapPhotos(
+          widget.space.id,
+          bbox: '-180,-90,180,90',
+          cursor: cursor,
+        );
+        if (!mounted) return;
+        photos.addAll(page.items.where((photo) => photo.location != null));
+        cursor = page.nextCursor;
+      } while (cursor != null);
+      photos.sort((a, b) => b.publishedAt.compareTo(a.publishedAt));
+      setState(() => _photos = photos);
+      await _syncPhotos();
     } catch (error) {
       if (mounted) setState(() => _error = error);
     } finally {
@@ -88,36 +163,41 @@ class _MapTabState extends State<MapTab> {
     }
   }
 
-  void _selectPhoto(Photo photo) {
-    setState(() => _selected = photo);
-    final location = photo.location;
-    if (location != null) {
-      _controller.move(
-        LatLng(location.latitude, location.longitude),
-        _zoom < 16 ? 16.5 : _zoom,
-      );
+  void _onMessage(JavaScriptMessage event) {
+    if (!mounted) return;
+    final message = jsonDecode(event.message) as Map<String, dynamic>;
+    if (message['ids'] case final List<dynamic> ids) {
+      final photos = _photos.where((photo) => ids.contains(photo.id)).toList();
+      if (photos.length == 1) _selectPhoto(photos.single);
+      if (photos.length > 1) unawaited(_openCluster(photos));
+    } else if (message['dismiss'] == true) {
+      if (_selected != null) setState(() => _selected = null);
+    } else {
+      setState(() {
+        _zoomLabel = message['zoom'] as String;
+        _altitude = message['altitude'] as String;
+        _coordinates = message['coords'] as String;
+        _globe = message['globe'] == true;
+        _tilted = message['tilted'] == true;
+      });
     }
   }
 
-  void _openDetail(Photo photo) {
-    Navigator.of(context).push(
+  void _selectPhoto(Photo photo) {
+    setState(() => _selected = photo);
+    unawaited(_run('window.galleryMap.focus(${jsonEncode(photo.id)})'));
+  }
+
+  Future<void> _openDetail(Photo photo) async {
+    await Navigator.of(context).push(
       MaterialPageRoute<void>(
         builder: (_) =>
             PhotoDetailScreen(space: widget.space, photoId: photo.id),
       ),
     );
-  }
-
-  Map<String, List<Photo>> get _clusters {
-    final clusters = <String, List<Photo>>{};
-    for (final photo in _photos) {
-      final location = photo.location;
-      if (location == null) continue;
-      final key =
-          '${location.latitude.toStringAsFixed(4)},${location.longitude.toStringAsFixed(4)}';
-      clusters.putIfAbsent(key, () => []).add(photo);
-    }
-    return clusters;
+    if (!mounted) return;
+    setState(() => _selected = null);
+    await _load();
   }
 
   Future<void> _openCluster(List<Photo> photos) async {
@@ -200,46 +280,12 @@ class _MapTabState extends State<MapTab> {
 
   @override
   Widget build(BuildContext context) {
-    final clusters = _clusters;
+    final controller = _controller;
     return Stack(
+      fit: StackFit.expand,
       children: [
-        Positioned.fill(
-          child: ColoredBox(
-            color: GalleryColors.mapLand,
-            child: FlutterMap(
-              mapController: _controller,
-              options: MapOptions(
-                initialCenter: _initialCenter,
-                initialZoom: _zoom,
-                minZoom: 1.6,
-                maxZoom: 20,
-                interactionOptions: const InteractionOptions(
-                  flags: InteractiveFlag.all & ~InteractiveFlag.rotate,
-                ),
-                onPositionChanged: (camera, hasGesture) {
-                  setState(() {
-                    _center = camera.center;
-                    _zoom = camera.zoom;
-                  });
-                  if (hasGesture) _schedule();
-                },
-                onTap: (_, __) => setState(() => _selected = null),
-              ),
-              children: [
-                TileLayer(
-                  urlTemplate: 'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
-                  userAgentPackageName: 'com.dailygallery.mobile',
-                ),
-                MarkerLayer(
-                  markers: [
-                    for (final entry in clusters.entries)
-                      _markerFor(entry.value),
-                  ],
-                ),
-              ],
-            ),
-          ),
-        ),
+        if (controller != null)
+          Positioned.fill(child: WebViewWidget(controller: controller)),
         const Positioned(
           top: 0,
           left: 0,
@@ -257,75 +303,80 @@ class _MapTabState extends State<MapTab> {
             ),
           ),
         ),
-        SafeArea(
-          bottom: false,
-          child: Padding(
-            padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
-            child: Row(
-              children: [
-                GalleryIconCircleButton(
-                  icon: Icons.swap_horiz,
-                  tooltip: '切换空间',
-                  onPressed: widget.onOpenSpaces,
-                  size: 44,
-                ),
-                const SizedBox(width: 8),
-                Expanded(
-                  child: Container(
-                    constraints: const BoxConstraints(minHeight: 40),
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 12,
-                      vertical: 8,
-                    ),
-                    decoration: BoxDecoration(
-                      color: GalleryColors.surfaceElevated.withValues(
-                        alpha: 0.94,
+        Positioned(
+          top: 0,
+          left: 0,
+          right: 0,
+          child: SafeArea(
+            bottom: false,
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
+              child: Row(
+                children: [
+                  GalleryIconCircleButton(
+                    icon: Icons.swap_horiz,
+                    tooltip: '切换空间',
+                    onPressed: widget.onOpenSpaces,
+                    size: 44,
+                  ),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: Container(
+                      constraints: const BoxConstraints(minHeight: 40),
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 12,
+                        vertical: 8,
                       ),
-                      borderRadius: BorderRadius.circular(GalleryRadii.pill),
-                      border: Border.all(color: GalleryColors.borderHairline),
-                      boxShadow: GalleryShadows.float,
-                    ),
-                    child: Row(
-                      mainAxisAlignment: MainAxisAlignment.center,
-                      children: [
-                        Flexible(
-                          child: Text(
-                            widget.space.name,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: const TextStyle(
-                              fontSize: 12,
-                              fontWeight: FontWeight.w700,
+                      decoration: BoxDecoration(
+                        color: GalleryColors.surfaceElevated.withValues(
+                          alpha: 0.94,
+                        ),
+                        borderRadius: BorderRadius.circular(GalleryRadii.pill),
+                        border: Border.all(color: GalleryColors.borderHairline),
+                        boxShadow: GalleryShadows.float,
+                      ),
+                      child: Row(
+                        mainAxisAlignment: MainAxisAlignment.center,
+                        children: [
+                          Flexible(
+                            child: Text(
+                              widget.space.name,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: const TextStyle(
+                                fontSize: 12,
+                                fontWeight: FontWeight.w700,
+                              ),
                             ),
                           ),
-                        ),
-                        Text(
-                          ' · ${_photos.length} 张 · Lv.$_zoomLabel',
-                          style: const TextStyle(
-                            fontSize: 11,
-                            color: GalleryColors.inkSecondary,
+                          Text(
+                            ' · ${_photos.length} 张 · $_zoomLabel',
+                            style: const TextStyle(
+                              fontSize: 11,
+                              color: GalleryColors.inkSecondary,
+                            ),
                           ),
-                        ),
-                      ],
+                        ],
+                      ),
                     ),
                   ),
-                ),
-                const SizedBox(width: 8),
-                GalleryIconCircleButton(
-                  icon: Icons.tune,
-                  tooltip: '每日分享设置',
-                  onPressed: widget.onOpenSettings,
-                  statusColor: GalleryColors.success,
-                  size: 44,
-                ),
-                const SizedBox(width: 8),
-                GalleryIconCircleButton(
-                  icon: Icons.person_outline,
-                  tooltip: '我的',
-                  onPressed: widget.onOpenProfile,
-                  size: 44,
-                ),
-              ],
+                  const SizedBox(width: 8),
+                  GalleryIconCircleButton(
+                    icon: Icons.tune,
+                    tooltip: '每日分享设置',
+                    onPressed: widget.onOpenSettings,
+                    statusColor: GalleryColors.success,
+                    size: 44,
+                  ),
+                  const SizedBox(width: 8),
+                  GalleryIconCircleButton(
+                    icon: Icons.person_outline,
+                    tooltip: '我的',
+                    onPressed: widget.onOpenProfile,
+                    size: 44,
+                  ),
+                ],
+              ),
             ),
           ),
         ),
@@ -335,51 +386,31 @@ class _MapTabState extends State<MapTab> {
           child: Column(
             children: [
               _MapSquareButton(
-                label: '19级',
-                active: true,
-                onPressed: () {
-                  setState(() => _tilted = true);
-                  _controller.move(_initialCenter, 16.5);
-                },
+                label: _globe ? '19级' : null,
+                icon: _globe ? null : Icons.public_outlined,
+                active: _globe,
+                onPressed: () => _run('window.galleryMap.toggle()'),
               ),
               const SizedBox(height: 8),
               _MapSquareButton(
                 icon: _tilted ? Icons.view_in_ar : Icons.map_outlined,
                 active: _tilted,
-                onPressed: () => setState(() => _tilted = !_tilted),
+                onPressed: () => _run('window.galleryMap.tilt()'),
               ),
               const SizedBox(height: 8),
               _MapSquareButton(
                 icon: Icons.add,
-                onPressed: () => _controller.move(
-                  _controller.camera.center,
-                  (_controller.camera.zoom + 1).clamp(1.6, 20).toDouble(),
-                ),
+                onPressed: () => _run('window.galleryMap.zoom(1)'),
               ),
               const SizedBox(height: 8),
               _MapSquareButton(
                 icon: Icons.remove,
-                onPressed: () => _controller.move(
-                  _controller.camera.center,
-                  (_controller.camera.zoom - 1).clamp(1.6, 20).toDouble(),
-                ),
+                onPressed: () => _run('window.galleryMap.zoom(-1)'),
               ),
               const SizedBox(height: 8),
               _MapSquareButton(
                 icon: Icons.fit_screen,
-                onPressed: () {
-                  final located = _photos.where((p) => p.location != null);
-                  if (located.isNotEmpty) {
-                    final first = located.first;
-                    _controller.move(
-                      LatLng(
-                        first.location!.latitude,
-                        first.location!.longitude,
-                      ),
-                      16.5,
-                    );
-                  }
-                },
+                onPressed: () => _run('window.galleryMap.fit()'),
               ),
             ],
           ),
@@ -407,9 +438,7 @@ class _MapTabState extends State<MapTab> {
                   ),
                   const SizedBox(width: 6),
                   Text(
-                    'Lv.$_zoomLabel · ${_altitude(_zoom)} · '
-                    '${_center.latitude.toStringAsFixed(4)}°N '
-                    '${_center.longitude.toStringAsFixed(4)}°E',
+                    '$_zoomLabel · $_altitude · $_coordinates',
                     style: const TextStyle(
                       fontSize: 10,
                       fontWeight: FontWeight.w600,
@@ -433,7 +462,7 @@ class _MapTabState extends State<MapTab> {
               ),
             ),
           ),
-        if (!_loading && _photos.where((p) => p.location != null).isEmpty)
+        if (!_loading && (_photos.isEmpty || _error != null))
           Positioned(
             left: 20,
             right: 20,
@@ -447,7 +476,7 @@ class _MapTabState extends State<MapTab> {
                   ? '未共享位置的照片仍会完整显示在时间线。'
                   : '请检查网络后重试，或直接返回时间线。',
               onRetry: _load,
-              onBack: () => Navigator.of(context).pop(),
+              onBack: widget.onBack,
             ),
           ),
         if (_selected != null)
@@ -464,110 +493,6 @@ class _MapTabState extends State<MapTab> {
           ),
       ],
     );
-  }
-
-  Marker _markerFor(List<Photo> photos) {
-    final photo = photos.first;
-    final location = photo.location!;
-    final cluster = photos.length > 1;
-    return Marker(
-      point: LatLng(location.latitude, location.longitude),
-      width: cluster ? 60 : 54,
-      height: cluster ? 60 : 54,
-      child: GestureDetector(
-        onTap: () => _openCluster(photos),
-        child: Stack(
-          clipBehavior: Clip.none,
-          children: [
-            Container(
-              width: cluster ? 60 : 54,
-              height: cluster ? 60 : 54,
-              padding: const EdgeInsets.all(3),
-              decoration: BoxDecoration(
-                color: GalleryColors.surfaceElevated,
-                shape: BoxShape.circle,
-                border: Border.all(
-                  color: GalleryColors.markerAccent,
-                  width: 2.5,
-                ),
-                boxShadow: GalleryShadows.float,
-              ),
-              child: ClipOval(
-                child: PhotoImage(
-                  spaceId: widget.space.id,
-                  photoId: photo.id,
-                  thumbnail: true,
-                ),
-              ),
-            ),
-            Positioned(
-              right: -2,
-              bottom: -2,
-              child: Container(
-                width: 20,
-                height: 20,
-                alignment: Alignment.center,
-                decoration: BoxDecoration(
-                  color: GalleryColors.inkPrimary,
-                  shape: BoxShape.circle,
-                  border: Border.all(
-                    color: GalleryColors.surfaceElevated,
-                    width: 2,
-                  ),
-                ),
-                child: Text(
-                  photo.author.displayName.isEmpty
-                      ? '?'
-                      : photo.author.displayName.substring(0, 1),
-                  style: const TextStyle(
-                    color: GalleryColors.inkInverse,
-                    fontSize: 9,
-                    fontWeight: FontWeight.w700,
-                  ),
-                ),
-              ),
-            ),
-            if (cluster)
-              Positioned(
-                top: -6,
-                right: -6,
-                child: Container(
-                  height: 24,
-                  constraints: const BoxConstraints(minWidth: 24),
-                  padding: const EdgeInsets.symmetric(horizontal: 6),
-                  alignment: Alignment.center,
-                  decoration: BoxDecoration(
-                    color: GalleryColors.inkPrimary,
-                    borderRadius: BorderRadius.circular(GalleryRadii.pill),
-                    border: Border.all(
-                      color: GalleryColors.surfaceElevated,
-                      width: 2,
-                    ),
-                  ),
-                  child: Text(
-                    '${photos.length}',
-                    style: const TextStyle(
-                      color: GalleryColors.inkInverse,
-                      fontSize: 11,
-                      fontWeight: FontWeight.w700,
-                    ),
-                  ),
-                ),
-              ),
-          ],
-        ),
-      ),
-    );
-  }
-
-  String get _zoomLabel {
-    final normalized = (14 + (_zoom - 10) * 1.2).clamp(1.65, 20.2);
-    return normalized.toStringAsFixed(1);
-  }
-
-  String _altitude(double zoom) {
-    final meters = (205 * (1 / (1 + (zoom - 16.5))) * 10).round();
-    return '${meters < 1 ? 1 : meters} m';
   }
 }
 
