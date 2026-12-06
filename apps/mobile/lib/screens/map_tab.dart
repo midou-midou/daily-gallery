@@ -462,20 +462,19 @@ class _MapTabState extends State<MapTab> {
               ),
             ),
           ),
-        if (!_loading && (_photos.isEmpty || _error != null))
+        if (!_loading && _error != null)
           Positioned(
             left: 20,
-            right: 20,
-            top: MediaQuery.sizeOf(context).height * 0.38,
+            right: 76,
+            top: MediaQuery.sizeOf(context).height * 0.32,
             child: _MapStateCard(
-              icon: _error == null
-                  ? Icons.location_off_outlined
-                  : Icons.cloud_off_outlined,
-              title: _error == null ? '本周没有带位置的照片' : '地图暂时无法加载',
-              message: _error == null
-                  ? '未共享位置的照片仍会完整显示在时间线。'
-                  : '请检查网络后重试，或直接返回时间线。',
-              onRetry: _load,
+              icon: Icons.cloud_off_outlined,
+              title: '地图暂时无法加载',
+              message: '请检查网络后重试，或直接返回时间线。',
+              onRetry: () {
+                if (!_ready) unawaited(_initializeMap());
+                unawaited(_load());
+              },
               onBack: widget.onBack,
             ),
           ),

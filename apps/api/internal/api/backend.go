@@ -35,6 +35,7 @@ type Backend struct {
 	photos   map[string]storedPhoto
 	attempts map[string]*shareAttempt
 	secret   []byte
+	identity func(context.Context, string) (User, bool)
 	now      func() time.Time
 	requests uint64
 }
@@ -180,7 +181,7 @@ func (b *Backend) requireAuth(next http.Handler) http.Handler {
 			return
 		}
 		raw := strings.TrimSpace(strings.TrimPrefix(header, "Bearer "))
-		user, ok := b.resolveToken(raw)
+		user, ok := b.resolveToken(r.Context(), raw)
 		if !ok {
 			writeError(w, http.StatusUnauthorized, "TOKEN_EXPIRED", "invalid or expired token")
 			return
@@ -189,22 +190,25 @@ func (b *Backend) requireAuth(next http.Handler) http.Handler {
 	})
 }
 
-func (b *Backend) resolveToken(raw string) (User, bool) {
+func (b *Backend) resolveToken(ctx context.Context, raw string) (User, bool) {
 	b.mu.RLock()
-	defer b.mu.RUnlock()
-	if id, ok := b.tokens[raw]; ok {
-		user, found := b.users[id]
-		return user, found
-	}
-	if len(b.secret) == 0 {
-		return User{}, false
+	devID, dev := b.tokens[raw]
+	devUser, found := b.users[devID]
+	b.mu.RUnlock()
+	if dev {
+		return devUser, found
 	}
 	claims, ok := verifyHS256(raw, b.secret)
-	if !ok {
+	if len(b.secret) == 0 || !ok {
+		if b.identity != nil {
+			return b.identity(ctx, raw)
+		}
 		return User{}, false
 	}
 	id, _ := claims["sub"].(string)
+	b.mu.RLock()
 	user, found := b.users[id]
+	b.mu.RUnlock()
 	if !found {
 		email, _ := claims["email"].(string)
 		name, _ := claims["display_name"].(string)

@@ -55,6 +55,7 @@ function smoke() {
     '-e', `DATABASE_URL=${rewrite(env.DATABASE_URL)}`,
     '-e', `SUPABASE_URL=${rewrite(env.SUPABASE_URL)}`,
     '-e', `SUPABASE_INTERNAL_URL=${rewrite(env.SUPABASE_URL)}`,
+    '-e', `SUPABASE_ANON_KEY=${env.SUPABASE_ANON_KEY ?? ''}`,
     '-e', `SUPABASE_SERVICE_ROLE_KEY=${env.SUPABASE_SERVICE_ROLE_KEY}`,
     '-e', `JWT_SECRET=${env.JWT_SECRET}`,
     '-e', `INVITE_SECRET_KEY=${env.INVITE_SECRET_KEY}`,

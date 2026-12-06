@@ -18,9 +18,15 @@ func main() {
 		}
 		addr = ":" + port
 	}
+	backend := api.New([]byte(os.Getenv("JWT_SECRET")))
+	supabaseURL := os.Getenv("SUPABASE_INTERNAL_URL")
+	if supabaseURL == "" {
+		supabaseURL = os.Getenv("SUPABASE_URL")
+	}
+	backend.UseSupabaseAuth(supabaseURL, os.Getenv("SUPABASE_ANON_KEY"))
 	server := &http.Server{
 		Addr:              addr,
-		Handler:           api.New([]byte(os.Getenv("JWT_SECRET"))).Handler(),
+		Handler:           backend.Handler(),
 		ReadHeaderTimeout: 5 * time.Second,
 	}
 	log.Printf("Daily Gallery API listening on %s", addr)

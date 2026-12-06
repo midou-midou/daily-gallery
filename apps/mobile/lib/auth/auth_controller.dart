@@ -10,8 +10,9 @@ import 'secure_token_store.dart';
 /// pure-Dart API client can authenticate without importing Flutter.
 class AuthController extends ChangeNotifier {
   AuthController(this._supabase, this._store) {
-    _subscription = _supabase.auth.onAuthStateChange.listen((state) {
-      unawaited(_persist(state.session));
+    _subscription = _supabase.auth.onAuthStateChange.listen((state) async {
+      await _persist(state.session);
+      if (_supabase.auth.currentSession != state.session) return;
       _session = state.session;
       notifyListeners();
     });
