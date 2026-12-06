@@ -68,8 +68,10 @@ class _SpaceSwitcherSheetState extends State<SpaceSwitcherSheet> {
       final api = GalleryScope.of(context).api.client;
       final spaces = await api.spaces();
       final members = await api.members(widget.currentSpace.id);
-      final invite = await api.invite(widget.currentSpace.id);
       final user = await api.bootstrap();
+      final invite = widget.currentSpace.ownerId == user.id
+          ? await api.invite(widget.currentSpace.id)
+          : null;
       final counts = <String, int>{};
       for (final space in spaces) {
         try {

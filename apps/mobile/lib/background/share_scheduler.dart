@@ -43,9 +43,14 @@ void shareCallbackDispatcher() {
         baseUrl: Uri.parse(AppConfig.apiBaseUrl),
         tokenStore: _BackgroundTokenStore(access),
       );
-      final spaces = await client.spaces();
-      for (final space in spaces) {
-        await AutoShare(client).shareIfDue(space);
+      try {
+        final user = await client.bootstrap();
+        final spaces = await client.spaces();
+        for (final space in spaces) {
+          await AutoShare(client).shareIfDue(space, userId: user.id);
+        }
+      } finally {
+        client.close();
       }
     } catch (error, stack) {
       // Background failures are retried by the OS; never crash the worker.

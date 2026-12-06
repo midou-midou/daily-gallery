@@ -1,7 +1,10 @@
+import 'package:daily_gallery_api_client/daily_gallery_api_client.dart';
 import 'package:daily_gallery_design_system/daily_gallery_design_system.dart';
+import 'package:daily_gallery_domain/daily_gallery_domain.dart';
 import 'package:flutter/material.dart';
 
 import '../scope.dart';
+import 'space_screen.dart';
 
 /// Deep-link landing: `/join/<token>`. The token is only used to call join; it
 /// is never rendered or kept after the request.
@@ -17,7 +20,8 @@ class JoinScreen extends StatefulWidget {
 class _JoinScreenState extends State<JoinScreen> {
   bool _busy = false;
   String? _error;
-  bool _done = false;
+  Space? _space;
+  bool get _done => _space != null;
 
   Future<void> _join() async {
     setState(() {
@@ -25,10 +29,18 @@ class _JoinScreenState extends State<JoinScreen> {
       _error = null;
     });
     try {
-      await GalleryScope.of(context).api.client.join(token: widget.token);
-      if (mounted) setState(() => _done = true);
-    } catch (_) {
-      if (mounted) setState(() => _error = '这个邀请已失效，请向空间创建者索取新邀请。');
+      final space = await GalleryScope.of(context).api.client
+          .join(token: widget.token);
+      if (space == null) throw StateError('Missing joined space');
+      if (mounted) setState(() => _space = space);
+    } catch (error) {
+      if (mounted) {
+        setState(
+          () => _error = error is ApiException && error.code == 'INVITE_INVALID'
+              ? '这个邀请已失效，请向空间创建者索取新邀请。'
+              : '暂时无法加入空间，请稍后重试。',
+        );
+      }
     } finally {
       if (mounted) setState(() => _busy = false);
     }
@@ -81,7 +93,11 @@ class _JoinScreenState extends State<JoinScreen> {
                   onPressed: _busy
                       ? null
                       : _done
-                      ? () => Navigator.of(context).maybePop()
+                      ? () => Navigator.of(context).pushReplacement(
+                          MaterialPageRoute<void>(
+                            builder: (_) => SpaceScreen(space: _space!),
+                          ),
+                        )
                       : _join,
                   child: Text(_busy ? '正在加入…' : (_done ? '继续' : '加入空间')),
                 ),

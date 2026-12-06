@@ -55,8 +55,11 @@ class _SpaceScreenState extends State<SpaceScreen> with WidgetsBindingObserver {
     if (_autoRunning || !mounted) return false;
     _autoRunning = true;
     try {
-      final photo = await AutoShare(GalleryScope.of(context).api.client)
-          .shareIfDue(widget.space);
+      final scope = GalleryScope.of(context);
+      final userId = scope.auth.userId;
+      if (userId == null) return false;
+      final photo = await AutoShare(scope.api.client)
+          .shareIfDue(widget.space, userId: userId);
       if (photo != null) {
         if (mounted) setState(() => _epoch++);
         await _refreshSummary();
@@ -173,6 +176,8 @@ class _SpaceScreenState extends State<SpaceScreen> with WidgetsBindingObserver {
                 ),
                 MapTab(
                   key: ValueKey('map-$_epoch'),
+                  active: _index == 1,
+                  onBack: () => setState(() => _index = 0),
                   space: widget.space,
                   onOpenSpaces: _openSpaceSwitcher,
                   onOpenSettings: _openSettings,

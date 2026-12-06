@@ -1,10 +1,11 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import '../scope.dart';
 
-/// Loads photo bytes through the authenticated API and caches them in memory,
-/// so a scrolled grid does not refetch on every rebuild.
+/// Loads photo bytes through the authenticated API for this mounted view.
 class PhotoImage extends StatefulWidget {
   const PhotoImage({
     super.key,
@@ -24,12 +25,11 @@ class PhotoImage extends StatefulWidget {
 }
 
 class _PhotoImageState extends State<PhotoImage> {
-  static final _cache = <String, Uint8List>{};
   Uint8List? _bytes;
   Object? _error;
   bool _started = false;
 
-  String get _key => '${widget.photoId}:${widget.thumbnail}';
+  int _request = 0;
 
   @override
   void didChangeDependencies() {
@@ -43,20 +43,29 @@ class _PhotoImageState extends State<PhotoImage> {
   @override
   void didUpdateWidget(PhotoImage oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (oldWidget.photoId != widget.photoId ||
+    if (oldWidget.spaceId != widget.spaceId ||
+        oldWidget.photoId != widget.photoId ||
         oldWidget.thumbnail != widget.thumbnail) {
+      _evict();
       _bytes = null;
       _error = null;
       _load();
     }
   }
 
+  void _evict() {
+    final bytes = _bytes;
+    if (bytes != null) unawaited(MemoryImage(bytes).evict());
+  }
+
+  @override
+  void dispose() {
+    _evict();
+    super.dispose();
+  }
+
   Future<void> _load() async {
-    final cached = _cache[_key];
-    if (cached != null) {
-      setState(() => _bytes = cached);
-      return;
-    }
+    final request = ++_request;
     final api = GalleryScope.of(context).api.client;
     try {
       final bytes = await api.mediaBytes(
@@ -64,10 +73,9 @@ class _PhotoImageState extends State<PhotoImage> {
         widget.photoId,
         thumbnail: widget.thumbnail,
       );
-      _cache[_key] = bytes;
-      if (mounted) setState(() => _bytes = bytes);
+      if (mounted && request == _request) setState(() => _bytes = bytes);
     } catch (error) {
-      if (mounted) setState(() => _error = error);
+      if (mounted && request == _request) setState(() => _error = error);
     }
   }
 

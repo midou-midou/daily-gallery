@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:daily_gallery_domain/daily_gallery_domain.dart' as domain;
@@ -87,10 +88,7 @@ class _AuthScreenState extends State<LoginScreen> {
     final password = _password.text;
     if (!widget.preview) {
       if (_register) {
-        setState(() {
-          _busy = false;
-          _message = '注册服务暂不可用，请稍后重试。';
-        });
+        await _submitRegistration(email, password);
         return;
       }
       try {
@@ -142,6 +140,52 @@ class _AuthScreenState extends State<LoginScreen> {
       }
     }
     setState(() => _message = '邮箱或密码不正确');
+  }
+
+  Future<void> _submitRegistration(String email, String password) async {
+    final recover = _profileRecovery;
+    try {
+      final saved = await GalleryScope.of(context).auth
+          .register(
+            email: email,
+            password: password,
+            displayName: _name.text.trim(),
+            recoverProfile: recover,
+          )
+          .timeout(const Duration(seconds: 20));
+      if (!mounted || ModalRoute.of(context)?.isCurrent != true) return;
+      if (saved) {
+        await _finishRegistration(email);
+        return;
+      }
+      setState(() {
+        _profileRecovery = true;
+        _message = '账户已创建，个人资料暂未保存。请重试补全资料。';
+      });
+    } on TimeoutException {
+      _showRegistrationRetry(recover);
+    } on AuthRetryableFetchException {
+      _showRegistrationRetry(recover);
+    } on AuthException catch (error) {
+      if (!mounted) return;
+      setState(
+        () => _message = recover && error.code == 'email_not_confirmed'
+            ? '请先验证邮箱，再重试补全资料。'
+            : '暂时无法完成注册，请稍后重试。',
+      );
+    } on Exception {
+      _showRegistrationRetry(recover);
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  void _showRegistrationRetry(bool recover) {
+    if (!mounted) return;
+    setState(() {
+      _retry = true;
+      _message = recover ? '暂未保存资料，请重试补全资料。' : '暂未确认注册结果，请重试提交注册。';
+    });
   }
 
   Future<void> _finishRegistration(String email) async {
@@ -207,8 +251,13 @@ class _AuthScreenState extends State<LoginScreen> {
                 Text('${_email.text} · ${_name.text}', style: accountCaption),
                 const SizedBox(height: 10),
                 FilledButton(
-                  onPressed: () =>
-                      _finishRegistration(_email.text.trim().toLowerCase()),
+                  onPressed: _busy
+                      ? null
+                      : widget.preview
+                      ? () => _finishRegistration(
+                          _email.text.trim().toLowerCase(),
+                        )
+                      : _submit,
                   child: const Text('重试补全资料'),
                 ),
               ],
@@ -292,7 +341,11 @@ class _AuthScreenState extends State<LoginScreen> {
                 onPressed: _busy ? null : _submit,
                 child: Text(
                   _register
-                      ? (_busy ? '正在创建账户…' : (_retry ? '重试提交注册' : '创建账户'))
+                      ? (_busy
+                            ? '正在创建账户…'
+                            : (_profileRecovery
+                                  ? '重试补全资料'
+                                  : (_retry ? '重试提交注册' : '创建账户')))
                       : (_busy ? '正在登录…' : '登录'),
                 ),
               ),
@@ -431,25 +484,39 @@ class _FieldState extends State<_Field> {
                   }
                   widget.onChanged?.call(value);
                 },
-                errorBuilder: (_, error) => Row(
+                errorBuilder: (_, error) => Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    const Icon(
-                      Icons.error_outline,
-                      size: 16,
-                      color: accountDanger,
-                    ),
-                    const SizedBox(width: 6),
-                    Expanded(
-                      child: Text(
-                        error,
-                        style: accountCaption.copyWith(color: accountDanger),
-                      ),
+                    if (widget.helper case final helper?) ...[
+                      Text(helper, style: accountCaption),
+                      const SizedBox(height: 6),
+                    ],
+                    Row(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        const Icon(
+                          Icons.error_outline,
+                          size: 16,
+                          color: accountDanger,
+                        ),
+                        const SizedBox(width: 6),
+                        Expanded(
+                          child: Text(
+                            error,
+                            style: accountCaption.copyWith(
+                              color: accountDanger,
+                            ),
+                          ),
+                        ),
+                      ],
                     ),
                   ],
                 ),
                 decoration: InputDecoration(
                   constraints: const BoxConstraints(minHeight: 52),
+                  helperText: widget.helper,
+                  helperStyle: accountCaption,
+                  helperMaxLines: 4,
                   hintText: widget.hint,
                   hintStyle: const TextStyle(color: Color(0xff737373)),
                   filled: true,
@@ -479,10 +546,6 @@ class _FieldState extends State<_Field> {
               ),
             ),
           ),
-          if (widget.helper case final helper?) ...[
-            const SizedBox(height: 6),
-            Text(helper, style: accountCaption),
-          ],
         ],
       ),
     );

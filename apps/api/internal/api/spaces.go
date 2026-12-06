@@ -1,6 +1,8 @@
 package api
 
 import (
+	"crypto/rand"
+	"encoding/hex"
 	"encoding/json"
 	"net/http"
 	"strings"
@@ -33,6 +35,8 @@ type SharingState struct {
 	LastError         any    `json:"last_error"`
 	LastContentDigest any    `json:"last_content_digest"`
 }
+
+const inviteLinkPrefix = "https://dailygallery.app/join/"
 
 type Invite struct {
 	Code       string `json:"code"`
@@ -73,7 +77,13 @@ func (b *Backend) createSpace(w http.ResponseWriter, r *http.Request) {
 		OwnerID:   user.ID,
 		CreatedAt: b.now().UTC().Format(time.RFC3339),
 	}
+	invite, err := newInvite(1)
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, "INVITE_UNAVAILABLE", "unable to create invite")
+		return
+	}
 	b.mu.Lock()
+	b.invites[space.ID] = invite
 	b.spaces[space.ID] = space
 	b.members[space.ID] = []Member{{ID: user.ID, DisplayName: user.DisplayName, Role: "owner"}}
 	b.sharing[space.ID+"/"+user.ID] = SharingState{SpaceID: space.ID, Mode: "manual", Revision: 1}
@@ -91,6 +101,24 @@ func (b *Backend) listMembers(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"items": b.members[spaceID]})
+}
+
+func (b *Backend) leaveSpace(w http.ResponseWriter, r *http.Request) {
+	user, _ := userFromContext(r.Context())
+	spaceID := r.PathValue("space")
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	if b.isOwnerLocked(spaceID, user.ID) {
+		writeError(w, http.StatusForbidden, "OWNER_CANNOT_LEAVE", "the owner cannot leave this space")
+		return
+	}
+	for i, member := range b.members[spaceID] {
+		if member.ID == user.ID {
+			b.members[spaceID] = append(b.members[spaceID][:i], b.members[spaceID][i+1:]...)
+			break
+		}
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"left": true})
 }
 
 func (b *Backend) getSharing(w http.ResponseWriter, r *http.Request) {
@@ -176,11 +204,25 @@ func (b *Backend) resetInvite(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusForbidden, "FORBIDDEN", "only the owner can reset the invite")
 		return
 	}
-	invite := b.invites[spaceID]
-	invite.Generation++
-	invite.Code = "CABIN" + strconvFormat(uint64(1000+invite.Generation))
+	invite, err := newInvite(b.invites[spaceID].Generation + 1)
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, "INVITE_UNAVAILABLE", "unable to reset invite")
+		return
+	}
 	b.invites[spaceID] = invite
 	writeJSON(w, http.StatusCreated, invite)
+}
+
+func newInvite(generation int) (Invite, error) {
+	var random [24]byte
+	if _, err := rand.Read(random[:]); err != nil {
+		return Invite{}, err
+	}
+	return Invite{
+		Code:       strings.ToUpper(hex.EncodeToString(random[:4])),
+		Link:       inviteLinkPrefix + hex.EncodeToString(random[4:]),
+		Generation: generation,
+	}, nil
 }
 
 func (b *Backend) join(w http.ResponseWriter, r *http.Request) {
@@ -197,7 +239,8 @@ func (b *Backend) join(w http.ResponseWriter, r *http.Request) {
 	defer b.mu.Unlock()
 	code := strings.ToUpper(strings.TrimSpace(body.Code))
 	for spaceID, invite := range b.invites {
-		if invite.Code != code {
+		if !((body.Token != "" && invite.Link == inviteLinkPrefix+body.Token) ||
+			(body.Token == "" && code != "" && invite.Code == code)) {
 			continue
 		}
 		if !b.isMemberLocked(spaceID, user.ID) {
@@ -205,26 +248,10 @@ func (b *Backend) join(w http.ResponseWriter, r *http.Request) {
 				ID: user.ID, DisplayName: user.DisplayName, Role: "member",
 			})
 		}
-		writeJSON(w, http.StatusOK, map[string]any{"user_id": user.ID, "joined": true})
+		writeJSON(w, http.StatusOK, map[string]any{"user_id": user.ID, "joined": true, "space": b.spaces[spaceID]})
 		return
 	}
 	writeError(w, http.StatusNotFound, "INVITE_INVALID", "invite is invalid or expired")
-}
-
-func (b *Backend) listPhotos(w http.ResponseWriter, r *http.Request) {
-	user, _ := userFromContext(r.Context())
-	spaceID := r.PathValue("space")
-	b.mu.RLock()
-	defer b.mu.RUnlock()
-	if !b.isMemberLocked(spaceID, user.ID) {
-		writeError(w, http.StatusNotFound, "SPACE_NOT_FOUND", "space not found")
-		return
-	}
-	writeJSON(w, http.StatusOK, map[string]any{"items": []any{}, "next_cursor": nil})
-}
-
-func (b *Backend) mapPhotos(w http.ResponseWriter, r *http.Request) {
-	b.listPhotos(w, r)
 }
 
 func (b *Backend) isMemberLocked(spaceID, userID string) bool {

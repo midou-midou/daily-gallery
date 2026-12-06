@@ -208,12 +208,17 @@ class _TimelineTabState extends State<TimelineTab> {
             child: _TimelinePhotoCard(
               space: widget.space,
               photo: photo,
-              onTap: () => Navigator.of(context).push(
-                MaterialPageRoute<void>(
-                  builder: (_) =>
-                      PhotoDetailScreen(space: widget.space, photoId: photo.id),
-                ),
-              ),
+              onTap: () async {
+                await Navigator.of(context).push(
+                  MaterialPageRoute<void>(
+                    builder: (_) => PhotoDetailScreen(
+                      space: widget.space,
+                      photoId: photo.id,
+                    ),
+                  ),
+                );
+                if (mounted) await _refresh();
+              },
             ),
           ),
         );

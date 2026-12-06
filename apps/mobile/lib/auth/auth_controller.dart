@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/foundation.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
+import '../config.dart';
 import 'secure_token_store.dart';
 
 /// Owns the Supabase session and mirrors its tokens into the secure store so the
@@ -38,6 +39,52 @@ class AuthController extends ChangeNotifier {
     required String password,
   }) async {
     await _supabase.auth.signInWithPassword(email: email, password: password);
+  }
+
+  Future<bool> register({
+    required String email,
+    required String password,
+    required String displayName,
+    bool recoverProfile = false,
+  }) async {
+    final registration = SupabaseClient(
+      AppConfig.supabaseUrl,
+      AppConfig.supabaseAnonKey,
+      authOptions: const AuthClientOptions(
+        autoRefreshToken: false,
+        authFlowType: AuthFlowType.implicit,
+      ),
+    );
+    try {
+      if (recoverProfile) {
+        await registration.auth.signInWithPassword(
+          email: email,
+          password: password,
+        );
+        await registration.auth.updateUser(
+          UserAttributes(data: {'display_name': displayName}),
+        );
+        return true;
+      }
+      final result = await registration.auth.signUp(
+        email: email,
+        password: password,
+        data: {'display_name': displayName},
+      );
+      final user = result.user;
+      return user == null ||
+          user.identities?.isEmpty == true ||
+          user.userMetadata?['display_name'] == displayName;
+    } on AuthException catch (error) {
+      if (!recoverProfile &&
+          (error.code == 'user_already_exists' ||
+              error.code == 'email_exists')) {
+        return true;
+      }
+      rethrow;
+    } finally {
+      await registration.dispose();
+    }
   }
 
   Future<void> sendOtp(String email) async {

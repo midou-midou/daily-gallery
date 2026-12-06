@@ -15,11 +15,14 @@ class SpacesScreen extends StatefulWidget {
 
 class _SpacesScreenState extends State<SpacesScreen> {
   Future<List<Space>>? _future;
+  bool _wasCurrent = true;
 
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
-    _future ??= _load();
+    final isCurrent = ModalRoute.isCurrentOf(context) ?? true;
+    if (_future == null || (isCurrent && !_wasCurrent)) _future = _load();
+    _wasCurrent = isCurrent;
   }
 
   Future<List<Space>> _load() => GalleryScope.of(context).api.client.spaces();

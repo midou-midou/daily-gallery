@@ -32,6 +32,8 @@ type Backend struct {
 	members  map[string][]Member
 	sharing  map[string]SharingState
 	invites  map[string]Invite
+	photos   map[string]storedPhoto
+	attempts map[string]*shareAttempt
 	secret   []byte
 	now      func() time.Time
 	requests uint64
@@ -70,12 +72,14 @@ func New(secret []byte) *Backend {
 		invites: map[string]Invite{
 			space.ID: {
 				Code:       "CABIN2345",
-				Link:       "https://invites.invalid/join/dev-cabin",
+				Link:       inviteLinkPrefix + "dev-cabin",
 				Generation: 1,
 			},
 		},
-		secret: secret,
-		now:    time.Now,
+		photos:   make(map[string]storedPhoto),
+		attempts: make(map[string]*shareAttempt),
+		secret:   secret,
+		now:      time.Now,
 	}
 }
 
@@ -88,6 +92,7 @@ func (b *Backend) Handler() http.Handler {
 	mux.Handle("GET /v1/spaces", b.requireAuth(http.HandlerFunc(b.listSpaces)))
 	mux.Handle("POST /v1/spaces", b.requireAuth(http.HandlerFunc(b.createSpace)))
 	mux.Handle("GET /v1/spaces/{space}/members", b.requireAuth(http.HandlerFunc(b.listMembers)))
+	mux.Handle("DELETE /v1/spaces/{space}/membership", b.requireAuth(http.HandlerFunc(b.leaveSpace)))
 	mux.Handle("GET /v1/spaces/{space}/sharing", b.requireAuth(http.HandlerFunc(b.getSharing)))
 	mux.Handle("PATCH /v1/spaces/{space}/sharing", b.requireAuth(http.HandlerFunc(b.patchSharing)))
 	mux.Handle("GET /v1/spaces/{space}/invite", b.requireAuth(http.HandlerFunc(b.getInvite)))
@@ -95,6 +100,13 @@ func (b *Backend) Handler() http.Handler {
 	mux.Handle("POST /v1/memberships/join", b.requireAuth(http.HandlerFunc(b.join)))
 	mux.Handle("GET /v1/spaces/{space}/photos", b.requireAuth(http.HandlerFunc(b.listPhotos)))
 	mux.Handle("GET /v1/spaces/{space}/map-photos", b.requireAuth(http.HandlerFunc(b.mapPhotos)))
+	mux.Handle("GET /v1/spaces/{space}/photos/{photo}", b.requireAuth(http.HandlerFunc(b.getPhoto)))
+	mux.Handle("GET /v1/spaces/{space}/photos/{photo}/media", b.requireAuth(http.HandlerFunc(b.photoMedia)))
+	mux.Handle("PATCH /v1/spaces/{space}/photos/{photo}/location", b.requireAuth(http.HandlerFunc(b.patchPhotoLocation)))
+	mux.Handle("POST /v1/spaces/{space}/attempts", b.requireAuth(http.HandlerFunc(b.beginAttempt)))
+	mux.Handle("PUT /v1/spaces/{space}/attempts/{attempt}/content", b.requireAuth(http.HandlerFunc(b.uploadPhoto)))
+	mux.Handle("POST /v1/spaces/{space}/attempts/{attempt}/complete", b.requireAuth(http.HandlerFunc(b.completeAttempt)))
+	mux.Handle("DELETE /v1/spaces/{space}/attempts/{attempt}", b.requireAuth(http.HandlerFunc(b.cancelAttempt)))
 	return b.withCommonHeaders(mux)
 }
 
@@ -196,6 +208,10 @@ func (b *Backend) resolveToken(raw string) (User, bool) {
 	if !found {
 		email, _ := claims["email"].(string)
 		name, _ := claims["display_name"].(string)
+		if name == "" {
+			metadata, _ := claims["user_metadata"].(map[string]any)
+			name, _ = metadata["display_name"].(string)
+		}
 		if id == "" || email == "" || name == "" {
 			return User{}, false
 		}
@@ -249,8 +265,8 @@ func writeError(w http.ResponseWriter, status int, code, message string) {
 func (b *Backend) withCommonHeaders(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Access-Control-Allow-Origin", "*")
-		w.Header().Set("Access-Control-Allow-Headers", "Authorization, Content-Type")
-		w.Header().Set("Access-Control-Allow-Methods", "GET, POST, PATCH, DELETE, OPTIONS")
+		w.Header().Set("Access-Control-Allow-Headers", "Authorization, Content-Type, Idempotency-Key, X-Content-SHA256")
+		w.Header().Set("Access-Control-Allow-Methods", "GET, POST, PUT, PATCH, DELETE, OPTIONS")
 		if r.Method == http.MethodOptions {
 			w.WriteHeader(http.StatusNoContent)
 			return

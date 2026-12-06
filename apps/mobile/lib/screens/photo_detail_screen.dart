@@ -1,8 +1,10 @@
 import 'package:daily_gallery_design_system/daily_gallery_design_system.dart';
 import 'package:daily_gallery_domain/daily_gallery_domain.dart';
 import 'package:flutter/material.dart';
+import 'package:latlong2/latlong.dart';
 
 import '../scope.dart';
+import '../widgets/location_sheet.dart';
 import '../widgets/photo_image.dart';
 
 /// Full-screen lightbox: dark stage, uncropped photo and author/location
@@ -41,82 +43,27 @@ class _PhotoDetailScreenState extends State<PhotoDetailScreen> {
     }
   }
 
-  Future<void> _editLocation() async {
-    final photo = _photo;
-    if (photo == null ||
+  bool _savingLocation = false;
+
+  Future<void> _editLocation(Photo photo, LatLng? initial) async {
+    final point = await LocationSheet.open(context, initial: initial);
+    if (point != null && mounted) await _saveLocation(photo, point);
+  }
+
+  Future<void> _saveLocation(Photo photo, LatLng? point) async {
+    if (_savingLocation ||
         photo.author.id != GalleryScope.of(context).auth.userId) {
       return;
     }
-    final lat = TextEditingController(
-      text: photo.location?.latitude.toString() ?? '',
-    );
-    final lng = TextEditingController(
-      text: photo.location?.longitude.toString() ?? '',
-    );
-    final result = await showModalBottomSheet<({double lat, double lng})?>(
-      context: context,
-      isScrollControlled: true,
-      useSafeArea: true,
-      backgroundColor: Colors.transparent,
-      builder: (context) => GallerySheetPanel(
-        title: photo.location == null ? '补充位置' : '修改位置',
-        onClose: () => Navigator.pop(context),
-        maxHeightFactor: 0.52,
-        child: ListView(
-          padding: EdgeInsets.fromLTRB(
-            20,
-            20,
-            20,
-            MediaQuery.viewInsetsOf(context).bottom + 28,
-          ),
-          children: [
-            const Text(
-              '位置仅用于在这张照片上展示，不会开启实时定位，也不会改变发布时间或 168 小时有效期。',
-              style: TextStyle(
-                fontSize: 13,
-                height: 1.5,
-                color: GalleryColors.inkSecondary,
-              ),
-            ),
-            const SizedBox(height: 18),
-            TextField(
-              controller: lat,
-              keyboardType: const TextInputType.numberWithOptions(
-                decimal: true,
-              ),
-              decoration: const InputDecoration(labelText: '纬度 Latitude'),
-            ),
-            const SizedBox(height: 12),
-            TextField(
-              controller: lng,
-              keyboardType: const TextInputType.numberWithOptions(
-                decimal: true,
-              ),
-              decoration: const InputDecoration(labelText: '经度 Longitude'),
-            ),
-            const SizedBox(height: 20),
-            FilledButton(
-              onPressed: () {
-                final latitude = double.tryParse(lat.text.trim());
-                final longitude = double.tryParse(lng.text.trim());
-                if (latitude == null || longitude == null) return;
-                Navigator.pop(context, (lat: latitude, lng: longitude));
-              },
-              child: const Text('保存位置'),
-            ),
-          ],
-        ),
-      ),
-    );
-    if (result == null || !mounted) return;
+    setState(() => _savingLocation = true);
     try {
       final updated = await GalleryScope.of(context).api.client.patchLocation(
         widget.space.id,
         photo.id,
         expectedVersion: photo.version,
-        latitude: result.lat,
-        longitude: result.lng,
-        source: 'manual',
+        latitude: point?.latitude,
+        longitude: point?.longitude,
+        source: point == null ? null : 'manual',
       );
       if (mounted) setState(() => _photo = updated);
     } catch (error) {
@@ -124,12 +71,20 @@ class _PhotoDetailScreenState extends State<PhotoDetailScreen> {
         ScaffoldMessenger.of(context)
             .showSnackBar(SnackBar(content: Text('保存位置失败：$error')));
       }
+    } finally {
+      if (mounted) setState(() => _savingLocation = false);
     }
   }
 
   @override
   Widget build(BuildContext context) {
     final photo = _photo;
+    final location = photo?.location;
+    final point = location == null
+        ? null
+        : LatLng(location.latitude, location.longitude);
+    final isAuthor = photo?.author.id == GalleryScope.of(context).auth.userId;
+    final actionStyle = TextButton.styleFrom(foregroundColor: Colors.white);
     return Scaffold(
       backgroundColor: const Color(0xFF111111),
       body: SafeArea(
@@ -259,16 +214,36 @@ class _PhotoDetailScreenState extends State<PhotoDetailScreen> {
                                 ),
                               ),
                             ),
-                            if (photo.author.id ==
-                                GalleryScope.of(context).auth.userId)
+                          ],
+                        ),
+                        Wrap(
+                          spacing: 6,
+                          children: [
+                            if (point != null)
                               TextButton(
-                                onPressed: _editLocation,
-                                style: TextButton.styleFrom(
-                                  foregroundColor: Colors.white,
+                                onPressed: () => LocationSheet.open(
+                                  context,
+                                  initial: point,
+                                  editable: false,
                                 ),
-                                child: Text(
-                                  photo.location == null ? '补充位置' : '修改位置',
-                                ),
+                                style: actionStyle,
+                                child: const Text('在地图定位'),
+                              ),
+                            if (isAuthor)
+                              TextButton(
+                                onPressed: _savingLocation
+                                    ? null
+                                    : () => _editLocation(photo, point),
+                                style: actionStyle,
+                                child: Text(point == null ? '补充位置' : '修改位置'),
+                              ),
+                            if (isAuthor && point != null)
+                              TextButton(
+                                onPressed: _savingLocation
+                                    ? null
+                                    : () => _saveLocation(photo, null),
+                                style: actionStyle,
+                                child: const Text('移除位置'),
                               ),
                           ],
                         ),
