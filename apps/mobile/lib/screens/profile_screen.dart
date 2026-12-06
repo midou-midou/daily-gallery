@@ -1,3 +1,4 @@
+import 'package:daily_gallery_design_system/daily_gallery_design_system.dart';
 import 'package:daily_gallery_domain/daily_gallery_domain.dart';
 import 'package:flutter/material.dart';
 
@@ -61,18 +62,47 @@ class _ProfileScreenState extends State<ProfileScreen> {
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (context) => AlertDialog(
+        scrollable: true,
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(24)),
-        title: const Text('确认退出登录？'),
-        content: const Text('退出后将返回登录页。此操作仅作用于当前设备。'),
+        title: Row(
+          children: [
+            const Expanded(child: Text('退出当前设备登录？')),
+            IconButton(
+              tooltip: '取消退出',
+              onPressed: () => Navigator.pop(context, false),
+              icon: const Icon(Icons.close),
+            ),
+          ],
+        ),
+        content: const Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text('退出后将立即结束本机登录会话并返回登录页，清除本机缓存的个人资料与私有照片访问状态，并停止本机以当前账号发起新的分享。'),
+            SizedBox(height: 12),
+            Text(
+              '你的账户、已加入的空间、已成功发布的照片以及其他设备上的登录均不会受到影响。',
+              style: accountCaption,
+            ),
+          ],
+        ),
         actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(context, false),
-            child: const Text('取消'),
-          ),
-          FilledButton(
-            onPressed: () => Navigator.pop(context, true),
-            style: FilledButton.styleFrom(backgroundColor: accountDanger),
-            child: const Text('确认退出'),
+          Row(
+            children: [
+              Expanded(
+                child: OutlinedButton(
+                  onPressed: () => Navigator.pop(context, false),
+                  child: const Text('取消'),
+                ),
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: FilledButton(
+                  onPressed: () => Navigator.pop(context, true),
+                  style: FilledButton.styleFrom(backgroundColor: accountDanger),
+                  child: const Text('确认退出'),
+                ),
+              ),
+            ],
           ),
         ],
       ),
@@ -244,6 +274,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
                     OutlinedButton.icon(
                       style: OutlinedButton.styleFrom(
                         foregroundColor: accountDanger,
+                        backgroundColor: GalleryColors.dangerBackground,
                         side: const BorderSide(color: accountDanger),
                       ),
                       onPressed: _signingOut ? null : _confirmSignOut,
