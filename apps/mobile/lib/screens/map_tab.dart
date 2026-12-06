@@ -49,6 +49,8 @@ class _MapTabState extends State<MapTab> {
   String _coordinates = '';
   bool _globe = false;
   bool _tilted = true;
+  double? _lastViewportWidth;
+  double? _lastViewportHeight;
 
   @override
   void initState() {
@@ -285,7 +287,32 @@ class _MapTabState extends State<MapTab> {
       fit: StackFit.expand,
       children: [
         if (controller != null)
-          Positioned.fill(child: WebViewWidget(controller: controller)),
+          Positioned.fill(
+            child: LayoutBuilder(
+              builder: (context, constraints) {
+                final width = constraints.maxWidth;
+                final height = constraints.maxHeight;
+                if (width > 0 &&
+                    height > 0 &&
+                    (width != _lastViewportWidth ||
+                        height != _lastViewportHeight)) {
+                  _lastViewportWidth = width;
+                  _lastViewportHeight = height;
+                  WidgetsBinding.instance.addPostFrameCallback((_) {
+                    if (!mounted) return;
+                    unawaited(
+                      _run(
+                        'window.galleryMap.resize(${width.round()}, ${height.round()})',
+                      ),
+                    );
+                  });
+                }
+                return SizedBox.expand(
+                  child: WebViewWidget(controller: controller),
+                );
+              },
+            ),
+          ),
         const Positioned(
           top: 0,
           left: 0,
