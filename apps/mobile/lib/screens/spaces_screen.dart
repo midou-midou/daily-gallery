@@ -21,7 +21,12 @@ class _SpacesScreenState extends State<SpacesScreen> {
   void didChangeDependencies() {
     super.didChangeDependencies();
     final isCurrent = ModalRoute.isCurrentOf(context) ?? true;
-    if (_future == null || (isCurrent && !_wasCurrent)) _future = _load();
+    if (_future == null ||
+        (isCurrent &&
+            !_wasCurrent &&
+            GalleryScope.of(context).auth.session != null)) {
+      _future = _load()..ignore();
+    }
     _wasCurrent = isCurrent;
   }
 
