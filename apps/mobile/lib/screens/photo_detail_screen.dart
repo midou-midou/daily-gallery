@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 
 import '../scope.dart';
 import '../widgets/photo_image.dart';
+import 'location_picker_sheet.dart';
 
 /// Full-screen lightbox: dark stage, uncropped photo and author/location
 /// actions. Only the author can add or edit a location.
@@ -47,66 +48,10 @@ class _PhotoDetailScreenState extends State<PhotoDetailScreen> {
         photo.author.id != GalleryScope.of(context).auth.userId) {
       return;
     }
-    final lat = TextEditingController(
-      text: photo.location?.latitude.toString() ?? '',
-    );
-    final lng = TextEditingController(
-      text: photo.location?.longitude.toString() ?? '',
-    );
-    final result = await showModalBottomSheet<({double lat, double lng})?>(
-      context: context,
-      isScrollControlled: true,
-      useSafeArea: true,
-      backgroundColor: Colors.transparent,
-      builder: (context) => GallerySheetPanel(
-        title: photo.location == null ? '补充位置' : '修改位置',
-        onClose: () => Navigator.pop(context),
-        maxHeightFactor: 0.52,
-        child: ListView(
-          padding: EdgeInsets.fromLTRB(
-            20,
-            20,
-            20,
-            MediaQuery.viewInsetsOf(context).bottom + 28,
-          ),
-          children: [
-            const Text(
-              '位置仅用于在这张照片上展示，不会开启实时定位，也不会改变发布时间或 168 小时有效期。',
-              style: TextStyle(
-                fontSize: 13,
-                height: 1.5,
-                color: GalleryColors.inkSecondary,
-              ),
-            ),
-            const SizedBox(height: 18),
-            TextField(
-              controller: lat,
-              keyboardType: const TextInputType.numberWithOptions(
-                decimal: true,
-              ),
-              decoration: const InputDecoration(labelText: '纬度 Latitude'),
-            ),
-            const SizedBox(height: 12),
-            TextField(
-              controller: lng,
-              keyboardType: const TextInputType.numberWithOptions(
-                decimal: true,
-              ),
-              decoration: const InputDecoration(labelText: '经度 Longitude'),
-            ),
-            const SizedBox(height: 20),
-            FilledButton(
-              onPressed: () {
-                final latitude = double.tryParse(lat.text.trim());
-                final longitude = double.tryParse(lng.text.trim());
-                if (latitude == null || longitude == null) return;
-                Navigator.pop(context, (lat: latitude, lng: longitude));
-              },
-              child: const Text('保存位置'),
-            ),
-          ],
-        ),
-      ),
+    final result = await LocationPickerSheet.open(
+      context,
+      initialLocation: photo.location,
+      title: photo.location == null ? '补充位置' : '修改位置',
     );
     if (result == null || !mounted) return;
     try {
@@ -114,8 +59,8 @@ class _PhotoDetailScreenState extends State<PhotoDetailScreen> {
         widget.space.id,
         photo.id,
         expectedVersion: photo.version,
-        latitude: result.lat,
-        longitude: result.lng,
+        latitude: result.latitude,
+        longitude: result.longitude,
         source: 'manual',
       );
       if (mounted) setState(() => _photo = updated);
@@ -125,6 +70,41 @@ class _PhotoDetailScreenState extends State<PhotoDetailScreen> {
             .showSnackBar(SnackBar(content: Text('保存位置失败：$error')));
       }
     }
+  }
+
+  Future<void> _removeLocation() async {
+    final photo = _photo;
+    if (photo == null ||
+        photo.location == null ||
+        photo.author.id != GalleryScope.of(context).auth.userId) {
+      return;
+    }
+    try {
+      final updated = await GalleryScope.of(context).api.client.patchLocation(
+        widget.space.id,
+        photo.id,
+        expectedVersion: photo.version,
+        latitude: null,
+        longitude: null,
+      );
+      if (mounted) {
+        setState(() => _photo = updated);
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('已移除位置：地图标记消失，时间线和有效期不变。')),
+        );
+      }
+    } catch (error) {
+      if (mounted) {
+        ScaffoldMessenger.of(context)
+            .showSnackBar(SnackBar(content: Text('移除位置失败：$error')));
+      }
+    }
+  }
+
+  void _showLocationOnMap() {
+    final location = _photo?.location;
+    if (location == null) return;
+    PhotoLocationMapSheet.open(context, location: location);
   }
 
   @override
@@ -251,23 +231,53 @@ class _PhotoDetailScreenState extends State<PhotoDetailScreen> {
                             Expanded(
                               child: Text(
                                 photo.location == null
-                                    ? '未共享位置'
-                                    : '${photo.location!.latitude.toStringAsFixed(4)}, ${photo.location!.longitude.toStringAsFixed(4)}',
+                                    ? '未共享位置（仅在时间线可见）'
+                                    : '已共享位置 · ${photo.location!.latitude.toStringAsFixed(4)}, ${photo.location!.longitude.toStringAsFixed(4)}',
                                 style: const TextStyle(
                                   color: Colors.white70,
                                   fontSize: 12,
                                 ),
                               ),
                             ),
+                          ],
+                        ),
+                        const SizedBox(height: 10),
+                        Wrap(
+                          spacing: 8,
+                          runSpacing: 8,
+                          children: [
+                            if (photo.location != null)
+                              _LightboxPill(
+                                icon: Icons.map_outlined,
+                                label: '在地图定位',
+                                onPressed: _showLocationOnMap,
+                              ),
                             if (photo.author.id ==
                                 GalleryScope.of(context).auth.userId)
-                              TextButton(
+                              _LightboxPill(
+                                icon: Icons.place_outlined,
+                                label: photo.location == null ? '补充位置' : '修改位置',
                                 onPressed: _editLocation,
-                                style: TextButton.styleFrom(
-                                  foregroundColor: Colors.white,
-                                ),
+                              ),
+                            if (photo.location != null &&
+                                photo.author.id ==
+                                    GalleryScope.of(context).auth.userId)
+                              _LightboxPill(
+                                icon: Icons.location_off_outlined,
+                                label: '移除位置',
+                                danger: true,
+                                onPressed: _removeLocation,
+                              ),
+                            if (photo.author.id !=
+                                GalleryScope.of(context).auth.userId)
+                              const Padding(
+                                padding: EdgeInsets.symmetric(vertical: 8),
                                 child: Text(
-                                  photo.location == null ? '补充位置' : '修改位置',
+                                  '仅照片作者本人可补充或移除位置',
+                                  style: TextStyle(
+                                    color: Colors.white60,
+                                    fontSize: 12,
+                                  ),
                                 ),
                               ),
                           ],
@@ -277,6 +287,57 @@ class _PhotoDetailScreenState extends State<PhotoDetailScreen> {
                   ),
                 ],
               ),
+      ),
+    );
+  }
+}
+
+class _LightboxPill extends StatelessWidget {
+  const _LightboxPill({
+    required this.icon,
+    required this.label,
+    required this.onPressed,
+    this.danger = false,
+  });
+
+  final IconData icon;
+  final String label;
+  final VoidCallback onPressed;
+  final bool danger;
+
+  @override
+  Widget build(BuildContext context) {
+    return Material(
+      color: danger
+          ? const Color(0x47DC2626)
+          : Colors.white.withValues(alpha: 0.16),
+      borderRadius: BorderRadius.circular(GalleryRadii.pill),
+      child: InkWell(
+        borderRadius: BorderRadius.circular(GalleryRadii.pill),
+        onTap: onPressed,
+        child: Container(
+          constraints: const BoxConstraints(minHeight: 40),
+          padding: const EdgeInsets.symmetric(horizontal: 14),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Icon(
+                icon,
+                size: 16,
+                color: danger ? const Color(0xFFFECACA) : Colors.white,
+              ),
+              const SizedBox(width: 6),
+              Text(
+                label,
+                style: TextStyle(
+                  color: danger ? const Color(0xFFFECACA) : Colors.white,
+                  fontSize: 13,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+            ],
+          ),
+        ),
       ),
     );
   }
