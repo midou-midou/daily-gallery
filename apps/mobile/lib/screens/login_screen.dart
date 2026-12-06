@@ -5,6 +5,7 @@ import 'package:daily_gallery_domain/daily_gallery_domain.dart' as domain;
 import 'package:flutter/material.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
+import '../auth/auth_controller.dart';
 import '../scope.dart';
 import '../widgets/account_ui.dart';
 import 'profile_screen.dart';
@@ -96,11 +97,13 @@ class _AuthScreenState extends State<LoginScreen> {
             .signInWithPassword(email: email, password: password);
       } on AuthException catch (error) {
         if (mounted) {
-          setState(
-            () => _message = error.code == 'invalid_credentials'
-                ? '邮箱或密码不正确'
-                : '暂时无法登录，请稍后重试。',
-          );
+          setState(() {
+            _message = switch (error.code) {
+              'invalid_credentials' => '邮箱或密码不正确',
+              'email_not_confirmed' => '邮箱尚未验证，请先在邮箱中完成验证后再登录。',
+              _ => '暂时无法登录，请稍后重试。',
+            };
+          });
         }
       } on Exception {
         if (mounted) setState(() => _message = '网络连接失败，请检查网络后重试。');
@@ -145,7 +148,7 @@ class _AuthScreenState extends State<LoginScreen> {
   Future<void> _submitRegistration(String email, String password) async {
     final recover = _profileRecovery;
     try {
-      final saved = await GalleryScope.of(context).auth
+      final outcome = await GalleryScope.of(context).auth
           .register(
             email: email,
             password: password,
@@ -154,14 +157,16 @@ class _AuthScreenState extends State<LoginScreen> {
           )
           .timeout(const Duration(seconds: 20));
       if (!mounted || ModalRoute.of(context)?.isCurrent != true) return;
-      if (saved) {
-        await _finishRegistration(email);
-        return;
+      switch (outcome) {
+        case RegistrationOutcome.readyToLogin:
+          await _finishRegistration(email);
+        case RegistrationOutcome.emailConfirmationRequired:
+          await _finishRegistration(email, needsEmailVerification: true);
+        case RegistrationOutcome.alreadyRegistered:
+          setState(() {
+            _message = '该邮箱已注册，请直接使用原密码登录；如需帮助请联系空间创建者。';
+          });
       }
-      setState(() {
-        _profileRecovery = true;
-        _message = '账户已创建，个人资料暂未保存。请重试补全资料。';
-      });
     } on TimeoutException {
       _showRegistrationRetry(recover);
     } on AuthRetryableFetchException {
@@ -188,7 +193,10 @@ class _AuthScreenState extends State<LoginScreen> {
     });
   }
 
-  Future<void> _finishRegistration(String email) async {
+  Future<void> _finishRegistration(
+    String email, {
+    bool needsEmailVerification = false,
+  }) async {
     _form.currentState!.reset();
     _email.clear();
     _name.clear();
@@ -201,7 +209,12 @@ class _AuthScreenState extends State<LoginScreen> {
       _message = null;
     });
     final result = await Navigator.of(context).push(
-      MaterialPageRoute<String>(builder: (_) => _RegistrationResult(email)),
+      MaterialPageRoute<String>(
+        builder: (_) => _RegistrationResult(
+          email,
+          needsEmailVerification: needsEmailVerification,
+        ),
+      ),
     );
     if (mounted && result != null && result.isNotEmpty) {
       Navigator.of(context).pop(result);
@@ -558,9 +571,10 @@ class _FieldState extends State<_Field> {
 }
 
 class _RegistrationResult extends StatelessWidget {
-  const _RegistrationResult(this.email);
+  const _RegistrationResult(this.email, {this.needsEmailVerification = false});
 
   final String email;
+  final bool needsEmailVerification;
 
   @override
   Widget build(BuildContext context) {
