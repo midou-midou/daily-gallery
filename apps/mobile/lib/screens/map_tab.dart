@@ -17,11 +17,13 @@ class MapTab extends StatefulWidget {
   const MapTab({
     super.key,
     required this.space,
+    required this.onOpenSpaces,
     required this.onOpenSettings,
     required this.onOpenProfile,
   });
 
   final Space space;
+  final VoidCallback onOpenSpaces;
   final VoidCallback onOpenSettings;
   final VoidCallback onOpenProfile;
 
@@ -264,7 +266,7 @@ class _MapTabState extends State<MapTab> {
                 GalleryIconCircleButton(
                   icon: Icons.swap_horiz,
                   tooltip: '切换空间',
-                  onPressed: () => Navigator.of(context).pop(),
+                  onPressed: widget.onOpenSpaces,
                   size: 44,
                 ),
                 const SizedBox(width: 8),
