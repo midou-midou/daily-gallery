@@ -75,7 +75,7 @@ class _SpaceScreenState extends State<SpaceScreen> with WidgetsBindingObserver {
                 MaterialPageRoute<void>(builder: (_) => const ProfileScreen()),
               ),
               icon: const Icon(Icons.person_outline),
-              tooltip: 'Profile',
+              tooltip: '我的',
             ),
           ],
           bottom: TabBar(

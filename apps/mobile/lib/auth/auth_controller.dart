@@ -33,6 +33,13 @@ class AuthController extends ChangeNotifier {
     notifyListeners();
   }
 
+  Future<void> signInWithPassword({
+    required String email,
+    required String password,
+  }) async {
+    await _supabase.auth.signInWithPassword(email: email, password: password);
+  }
+
   Future<void> sendOtp(String email) async {
     await _supabase.auth.signInWithOtp(email: email.trim());
   }

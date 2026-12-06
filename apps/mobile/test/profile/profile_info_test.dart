@@ -22,6 +22,8 @@ void main() {
   testWidgets('shows the current user, email and offline version', (
     tester,
   ) async {
+    await tester.binding.setSurfaceSize(const Size(390, 1000));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
     await tester.pumpWidget(
       _app(
         ProfileScreen(
@@ -36,15 +38,18 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    expect(find.text('Alice'), findsOneWidget);
+    expect(find.text('Alice'), findsNWidgets(2));
     expect(find.text('alice@example.com'), findsOneWidget);
-    expect(find.text('1.2.3 (45)'), findsOneWidget);
+    expect(find.text('1.2.3'), findsOneWidget);
+    expect(find.text('45'), findsOneWidget);
   });
 
   testWidgets('failed profile keeps software info and logout available', (
     tester,
   ) async {
     var retries = 0;
+    await tester.binding.setSurfaceSize(const Size(390, 1000));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
     await tester.pumpWidget(
       _app(
         ProfileScreen(
@@ -58,20 +63,20 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    expect(
-      find.text('Account details are unavailable right now.'),
-      findsOneWidget,
-    );
-    expect(find.text('1.2.3 (45)'), findsOneWidget);
-    expect(find.text('Log out'), findsOneWidget);
+    expect(find.text('暂时无法读取个人信息，请检查网络后重试。'), findsOneWidget);
+    expect(find.text('1.2.3'), findsOneWidget);
+    expect(find.text('45'), findsOneWidget);
+    expect(find.text('退出登录'), findsOneWidget);
 
-    await tester.tap(find.text('Try again'));
+    await tester.tap(find.text('重试读取个人信息'));
     await tester.pumpAndSettle();
     expect(retries, 2);
   });
 
   testWidgets('logout requires confirmation and runs once', (tester) async {
     var logouts = 0;
+    await tester.binding.setSurfaceSize(const Size(390, 1000));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
     await tester.pumpWidget(
       _app(
         ProfileScreen(
@@ -87,16 +92,20 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    await tester.tap(find.text('Log out'));
+    await tester.ensureVisible(find.text('退出登录'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('退出登录'));
     await tester.pumpAndSettle();
     expect(logouts, 0);
-    await tester.tap(find.text('Cancel'));
+    await tester.tap(find.text('取消'));
     await tester.pumpAndSettle();
     expect(logouts, 0);
 
-    await tester.tap(find.text('Log out'));
+    await tester.ensureVisible(find.text('退出登录'));
     await tester.pumpAndSettle();
-    await tester.tap(find.widgetWithText(FilledButton, 'Log out'));
+    await tester.tap(find.text('退出登录'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.widgetWithText(FilledButton, '确认退出'));
     await tester.pumpAndSettle();
     expect(logouts, 1);
   });

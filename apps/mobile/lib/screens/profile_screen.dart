@@ -1,12 +1,10 @@
-import 'package:daily_gallery_design_system/daily_gallery_design_system.dart';
 import 'package:daily_gallery_domain/daily_gallery_domain.dart';
 import 'package:flutter/material.dart';
 
 import '../profile/app_info.dart';
 import '../scope.dart';
+import '../widgets/account_ui.dart';
 
-/// Account-level auxiliary page: read-only profile, software metadata and a
-/// local-first sign-out. It never becomes a third parallel space tab.
 class ProfileScreen extends StatefulWidget {
   const ProfileScreen({
     super.key,
@@ -63,207 +61,315 @@ class _ProfileScreenState extends State<ProfileScreen> {
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (context) => AlertDialog(
-        title: const Text('Log out?'),
-        content: const Text(
-          'You will return to the login screen. Photos already shared stay '
-          'available to the space until they expire.',
-        ),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(24)),
+        title: const Text('确认退出登录？'),
+        content: const Text('退出后将返回登录页。此操作仅作用于当前设备。'),
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(context, false),
-            child: const Text('Cancel'),
+            child: const Text('取消'),
           ),
           FilledButton(
             onPressed: () => Navigator.pop(context, true),
-            child: const Text('Log out'),
+            style: FilledButton.styleFrom(backgroundColor: accountDanger),
+            child: const Text('确认退出'),
           ),
         ],
       ),
     );
     if (confirmed != true || !mounted) return;
     setState(() => _signingOut = true);
+    final navigator = Navigator.of(context);
     try {
       final logout =
           widget.onLogout ?? () => GalleryScope.of(context).auth.signOut();
-      await logout();
-      // AuthGate replaces the protected navigator after the session is gone.
+      final pending = logout();
+      if (mounted && widget.onLogout == null) {
+        navigator.popUntil((route) => route.isFirst);
+      }
+      await pending;
     } finally {
       if (mounted) setState(() => _signingOut = false);
     }
   }
 
   @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    return Scaffold(
-      appBar: AppBar(
-        title: const Text('Profile'),
-        leading: IconButton(
-          onPressed: () => Navigator.of(context).maybePop(),
-          icon: const Icon(Icons.arrow_back),
-          tooltip: 'Back',
-        ),
-      ),
-      body: ListView(
-        padding: const EdgeInsets.fromLTRB(
-          GallerySpacing.gutter,
-          GallerySpacing.sm,
-          GallerySpacing.gutter,
-          GallerySpacing.xl,
-        ),
-        children: [
-          Text('Account', style: theme.textTheme.titleMedium),
-          const SizedBox(height: GallerySpacing.sm),
-          Card(
-            child: Padding(
-              padding: const EdgeInsets.all(GallerySpacing.md),
-              child: FutureBuilder<User>(
-                future: _profile!,
-                builder: (context, snapshot) {
-                  if (snapshot.connectionState == ConnectionState.waiting &&
-                      !snapshot.hasData) {
-                    return const _ProfileStatus(
-                      icon: Icons.person_outline,
-                      message: 'Loading account details…',
-                      loading: true,
-                    );
-                  }
-                  if (snapshot.hasError || snapshot.data == null) {
-                    return _ProfileStatus(
-                      icon: Icons.cloud_off_outlined,
-                      message: 'Account details are unavailable right now.',
-                      actionLabel: 'Try again',
-                      onAction: _retry,
-                    );
-                  }
-                  final user = snapshot.data!;
-                  return Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
+  Widget build(BuildContext context) => Theme(
+    data: buildAccountTheme(),
+    child: Scaffold(
+      body: SafeArea(
+        child: Center(
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 480),
+            child: Column(
+              children: [
+                const Padding(
+                  padding: EdgeInsets.fromLTRB(16, 12, 16, 12),
+                  child: AccountPageHeader(title: '我的', backLabel: '关闭我的页面并返回'),
+                ),
+                const Divider(height: 1, color: accountBorder),
+                Expanded(
+                  child: ListView(
+                    padding: const EdgeInsets.fromLTRB(16, 20, 16, 56),
                     children: [
-                      _InfoRow(label: 'Username', value: user.displayName),
-                      const Divider(height: GallerySpacing.lg),
-                      _InfoRow(
-                        label: 'Email',
-                        value: user.email.isEmpty ? 'Unavailable' : user.email,
+                      const _SectionLabel('个人信息'),
+                      FutureBuilder(
+                        future: _profile,
+                        builder: (_, snapshot) {
+                          if (snapshot.connectionState !=
+                              ConnectionState.done) {
+                            return const AccountCard(child: _ProfileSkeleton());
+                          }
+                          if (snapshot.hasError || !snapshot.hasData) {
+                            return AccountCard(
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.stretch,
+                                children: [
+                                  const AccountNotice(
+                                    '暂时无法读取个人信息，请检查网络后重试。',
+                                    error: true,
+                                  ),
+                                  const SizedBox(height: 12),
+                                  OutlinedButton.icon(
+                                    onPressed: _retry,
+                                    icon: const Icon(Icons.refresh),
+                                    label: const Text('重试读取个人信息'),
+                                  ),
+                                ],
+                              ),
+                            );
+                          }
+                          final data = snapshot.requireData;
+                          return AccountCard(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.stretch,
+                              children: [
+                                Row(
+                                  children: [
+                                    CircleAvatar(
+                                      radius: 26,
+                                      backgroundColor: accountInk,
+                                      foregroundColor: Colors.white,
+                                      child: Text(
+                                        data
+                                                .displayName
+                                                .characters
+                                                .lastOrNull ??
+                                            '·',
+                                        style: const TextStyle(
+                                          fontSize: 20,
+                                          fontWeight: FontWeight.w700,
+                                        ),
+                                      ),
+                                    ),
+                                    const SizedBox(width: 14),
+                                    Expanded(
+                                      child: Column(
+                                        crossAxisAlignment:
+                                            CrossAxisAlignment.start,
+                                        children: [
+                                          const Text(
+                                            '当前登录账号 · 只读',
+                                            style: accountCaption,
+                                          ),
+                                          Text(
+                                            data.displayName,
+                                            style: const TextStyle(
+                                              fontWeight: FontWeight.w700,
+                                              fontSize: 18,
+                                            ),
+                                          ),
+                                        ],
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                                const SizedBox(height: 14),
+                                AccountCard(
+                                  background: accountSurface,
+                                  padding: EdgeInsets.zero,
+                                  child: Column(
+                                    children: [
+                                      _InfoRow(
+                                        label: '用户名',
+                                        value: data.displayName,
+                                        stacked: true,
+                                      ),
+                                      const Divider(
+                                        height: 1,
+                                        color: accountBorder,
+                                      ),
+                                      _InfoRow(
+                                        label: '注册邮箱',
+                                        value: data.email,
+                                        stacked: true,
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                                const SizedBox(height: 14),
+                                const Text(
+                                  '个人信息仅支持只读查看。切换账号前，请先退出当前设备登录。',
+                                  style: accountCaption,
+                                ),
+                              ],
+                            ),
+                          );
+                        },
                       ),
-                    ],
-                  );
-                },
-              ),
-            ),
-          ),
-          const SizedBox(height: GallerySpacing.lg),
-          Text('Software', style: theme.textTheme.titleMedium),
-          const SizedBox(height: GallerySpacing.sm),
-          Card(
-            child: FutureBuilder<AppInfo>(
-              future: _appInfo,
-              builder: (context, snapshot) {
-                final info = snapshot.data;
-                return Padding(
-                  padding: const EdgeInsets.all(GallerySpacing.md),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      _InfoRow(
-                        label: 'Application',
-                        value: info?.name ?? 'Daily Gallery',
+                      const SizedBox(height: 24),
+                      const _SectionLabel('软件信息'),
+                      AccountCard(
+                        padding: EdgeInsets.zero,
+                        child: FutureBuilder<AppInfo>(
+                          future: _appInfo,
+                          builder: (_, snapshot) {
+                            final info = snapshot.data;
+                            return Column(
+                              children: [
+                                _InfoRow(
+                                  label: '应用名称',
+                                  value: info?.name ?? 'Daily Gallery',
+                                ),
+                                const Divider(height: 1, color: accountBorder),
+                                _InfoRow(
+                                  label: '版本号',
+                                  value: info?.version ?? '正在加载…',
+                                ),
+                                const Divider(height: 1, color: accountBorder),
+                                _InfoRow(
+                                  label: '构建号',
+                                  value: info?.buildNumber ?? '正在加载…',
+                                ),
+                              ],
+                            );
+                          },
+                        ),
                       ),
-                      const Divider(height: GallerySpacing.lg),
-                      _InfoRow(
-                        label: 'Version',
-                        value: info == null
-                            ? 'Loading…'
-                            : '${info.version} (${info.buildNumber})',
+                      const SizedBox(height: 24),
+                      OutlinedButton.icon(
+                        style: OutlinedButton.styleFrom(
+                          foregroundColor: accountDanger,
+                          side: const BorderSide(color: accountDanger),
+                        ),
+                        onPressed: _signingOut ? null : _confirmSignOut,
+                        icon: const Icon(Icons.logout),
+                        label: const Text('退出登录'),
+                      ),
+                      const SizedBox(height: 10),
+                      const Text(
+                        '仅退出当前设备登录并返回登录页。',
+                        textAlign: TextAlign.center,
+                        style: accountCaption,
                       ),
                     ],
                   ),
-                );
-              },
+                ),
+              ],
             ),
           ),
-          const SizedBox(height: GallerySpacing.xl),
-          OutlinedButton.icon(
-            onPressed: _signingOut ? null : _confirmSignOut,
-            icon: _signingOut
-                ? const SizedBox(
-                    width: 18,
-                    height: 18,
-                    child: CircularProgressIndicator(strokeWidth: 2),
-                  )
-                : const Icon(Icons.logout),
-            label: Text(_signingOut ? 'Logging out…' : 'Log out'),
-            style: OutlinedButton.styleFrom(
-              minimumSize: const Size.fromHeight(48),
-              foregroundColor: theme.colorScheme.error,
-              side: BorderSide(color: theme.colorScheme.error),
-            ),
-          ),
-        ],
+        ),
       ),
-    );
-  }
+    ),
+  );
+}
+
+class _SectionLabel extends StatelessWidget {
+  const _SectionLabel(this.label);
+
+  final String label;
+
+  @override
+  Widget build(BuildContext context) => Padding(
+    padding: const EdgeInsets.only(left: 4, bottom: 10),
+    child: Text(
+      label,
+      style: const TextStyle(
+        fontSize: 13,
+        fontWeight: FontWeight.w700,
+        color: accountMuted,
+      ),
+    ),
+  );
 }
 
 class _InfoRow extends StatelessWidget {
-  const _InfoRow({required this.label, required this.value});
+  const _InfoRow({
+    required this.label,
+    required this.value,
+    this.stacked = false,
+  });
 
   final String label;
   final String value;
+  final bool stacked;
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    return Semantics(
-      label: '$label: $value',
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text(
-            label,
-            style: theme.textTheme.labelLarge?.copyWith(color: theme.hintColor),
-          ),
-          const SizedBox(height: GallerySpacing.xxs),
-          SelectableText(value, style: theme.textTheme.bodyMedium),
-        ],
+    final heading = Text(label, style: accountCaption);
+    final text = SelectableText(
+      value,
+      style: const TextStyle(
+        fontSize: 14,
+        fontWeight: FontWeight.w600,
+        fontFeatures: [FontFeature.tabularFigures()],
       ),
+    );
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 13, horizontal: 16),
+      child: stacked
+          ? Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [heading, const SizedBox(height: 4), text],
+            )
+          : Row(
+              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              children: [
+                Flexible(child: heading),
+                const SizedBox(width: 12),
+                Flexible(child: text),
+              ],
+            ),
     );
   }
 }
 
-class _ProfileStatus extends StatelessWidget {
-  const _ProfileStatus({
-    required this.icon,
-    required this.message,
-    this.loading = false,
-    this.actionLabel,
-    this.onAction,
-  });
-
-  final IconData icon;
-  final String message;
-  final bool loading;
-  final String? actionLabel;
-  final VoidCallback? onAction;
+class _ProfileSkeleton extends StatelessWidget {
+  const _ProfileSkeleton();
 
   @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    return Row(
-      children: [
-        if (loading)
-          const SizedBox(
-            width: 22,
-            height: 22,
-            child: CircularProgressIndicator(strokeWidth: 2),
-          )
-        else
-          Icon(icon, color: theme.hintColor),
-        const SizedBox(width: GallerySpacing.sm),
-        Expanded(child: Text(message, style: theme.textTheme.bodyMedium)),
-        if (actionLabel != null && onAction != null)
-          TextButton(onPressed: onAction, child: Text(actionLabel!)),
-      ],
-    );
-  }
+  Widget build(BuildContext context) => const Column(
+    crossAxisAlignment: CrossAxisAlignment.start,
+    children: [
+      Row(
+        children: [
+          CircleAvatar(radius: 26, backgroundColor: accountBorder),
+          SizedBox(width: 14),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                LinearProgressIndicator(
+                  value: 0,
+                  minHeight: 10,
+                  backgroundColor: accountBorder,
+                ),
+                SizedBox(height: 8),
+                FractionallySizedBox(
+                  widthFactor: .55,
+                  child: LinearProgressIndicator(
+                    value: 0,
+                    minHeight: 10,
+                    backgroundColor: accountBorder,
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
+      SizedBox(height: 14),
+      Text('正在加载个人信息…', style: accountCaption),
+    ],
+  );
 }

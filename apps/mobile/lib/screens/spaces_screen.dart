@@ -130,7 +130,7 @@ class _SpacesScreenState extends State<SpacesScreen> {
               MaterialPageRoute<void>(builder: (_) => const ProfileScreen()),
             ),
             icon: const Icon(Icons.person_outline),
-            tooltip: 'Profile',
+            tooltip: '我的',
           ),
           IconButton(
             onPressed: _join,

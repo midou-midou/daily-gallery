@@ -32,3 +32,12 @@ dev_dependencies:
     sdk: flutter
   integration_test:
     sdk: flutter
+
+flutter:
+  uses-material-design: true
+  fonts:
+    - family: Noto Sans SC
+      fonts:
+        - asset: fonts/NotoSansSC.ttf
+  assets:
+    - fonts/OFL.txt
