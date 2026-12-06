@@ -6,6 +6,14 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 import '../config.dart';
 import 'secure_token_store.dart';
 
+/// Result of a registration attempt. The UI must not claim "ready to login"
+/// when the auth server actually created an unconfirmed email account.
+enum RegistrationOutcome {
+  readyToLogin,
+  emailConfirmationRequired,
+  alreadyRegistered,
+}
+
 /// Owns the Supabase session and mirrors its tokens into the secure store so the
 /// pure-Dart API client can authenticate without importing Flutter.
 class AuthController extends ChangeNotifier {
@@ -42,7 +50,7 @@ class AuthController extends ChangeNotifier {
     await _supabase.auth.signInWithPassword(email: email, password: password);
   }
 
-  Future<bool> register({
+  Future<RegistrationOutcome> register({
     required String email,
     required String password,
     required String displayName,
@@ -65,7 +73,7 @@ class AuthController extends ChangeNotifier {
         await registration.auth.updateUser(
           UserAttributes(data: {'display_name': displayName}),
         );
-        return true;
+        return RegistrationOutcome.readyToLogin;
       }
       final result = await registration.auth.signUp(
         email: email,
@@ -73,14 +81,37 @@ class AuthController extends ChangeNotifier {
         data: {'display_name': displayName},
       );
       final user = result.user;
-      return user == null ||
-          user.identities?.isEmpty == true ||
-          user.userMetadata?['display_name'] == displayName;
+      if (user == null) {
+        return RegistrationOutcome.emailConfirmationRequired;
+      }
+      if (user.identities?.isEmpty == true) {
+        return RegistrationOutcome.alreadyRegistered;
+      }
+      if (result.session != null) {
+        return RegistrationOutcome.readyToLogin;
+      }
+      // Some Supabase deployments do not return a session from signUp even
+      // though sign-in works. Verify the credential once so the UI never tells
+      // the user "ready to login" unless that is actually true.
+      try {
+        final signedIn = await registration.auth.signInWithPassword(
+          email: email,
+          password: password,
+        );
+        return signedIn.session == null
+            ? RegistrationOutcome.emailConfirmationRequired
+            : RegistrationOutcome.readyToLogin;
+      } on AuthException catch (error) {
+        if (error.code == 'email_not_confirmed') {
+          return RegistrationOutcome.emailConfirmationRequired;
+        }
+        rethrow;
+      }
     } on AuthException catch (error) {
       if (!recoverProfile &&
           (error.code == 'user_already_exists' ||
               error.code == 'email_exists')) {
-        return true;
+        return RegistrationOutcome.alreadyRegistered;
       }
       rethrow;
     } finally {
