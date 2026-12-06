@@ -13,12 +13,14 @@ class TimelineTab extends StatefulWidget {
   const TimelineTab({
     super.key,
     required this.space,
+    required this.onOpenSpaces,
     required this.onOpenSettings,
     required this.onOpenProfile,
     required this.onPublish,
   });
 
   final Space space;
+  final VoidCallback onOpenSpaces;
   final VoidCallback onOpenSettings;
   final VoidCallback onOpenProfile;
   final VoidCallback onPublish;
@@ -116,6 +118,7 @@ class _TimelineTabState extends State<TimelineTab> {
             _TimelineHeader(
               space: widget.space,
               photoCount: _items.length,
+              onOpenSpaces: widget.onOpenSpaces,
               onOpenSettings: widget.onOpenSettings,
               onOpenProfile: widget.onOpenProfile,
             ),
@@ -224,12 +227,14 @@ class _TimelineHeader extends StatelessWidget {
   const _TimelineHeader({
     required this.space,
     required this.photoCount,
+    required this.onOpenSpaces,
     required this.onOpenSettings,
     required this.onOpenProfile,
   });
 
   final Space space;
   final int photoCount;
+  final VoidCallback onOpenSpaces;
   final VoidCallback onOpenSettings;
   final VoidCallback onOpenProfile;
 
@@ -244,7 +249,7 @@ class _TimelineHeader extends StatelessWidget {
             borderRadius: BorderRadius.circular(GalleryRadii.pill),
             child: InkWell(
               borderRadius: BorderRadius.circular(GalleryRadii.pill),
-              onTap: onOpenSettings,
+              onTap: onOpenSpaces,
               child: Container(
                 constraints: const BoxConstraints(minHeight: 48),
                 padding: const EdgeInsets.fromLTRB(8, 6, 12, 6),

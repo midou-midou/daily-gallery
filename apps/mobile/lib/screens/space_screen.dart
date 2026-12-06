@@ -9,6 +9,7 @@ import 'map_tab.dart';
 import 'profile_screen.dart';
 import 'publish_sheet.dart';
 import 'settings_tab.dart';
+import 'space_switcher_sheet.dart';
 import 'timeline_tab.dart';
 
 /// The two-page shell from the Figma prototype: Timeline + Earth/Map.
@@ -96,6 +97,17 @@ class _SpaceScreenState extends State<SpaceScreen> with WidgetsBindingObserver {
     }
   }
 
+  Future<void> _openSpaceSwitcher() async {
+    final selected = await SpaceSwitcherSheet.open(
+      context,
+      currentSpace: widget.space,
+    );
+    if (!mounted || selected == null || selected.id == widget.space.id) return;
+    await Navigator.of(context).pushReplacement(
+      MaterialPageRoute<void>(builder: (_) => SpaceScreen(space: selected)),
+    );
+  }
+
   Future<void> _openSettings() async {
     await SharingSettingsSheet.open(context, widget.space);
     if (mounted) {
@@ -154,6 +166,7 @@ class _SpaceScreenState extends State<SpaceScreen> with WidgetsBindingObserver {
                 TimelineTab(
                   key: ValueKey('timeline-$_epoch'),
                   space: widget.space,
+                  onOpenSpaces: _openSpaceSwitcher,
                   onOpenSettings: _openSettings,
                   onOpenProfile: _openProfile,
                   onPublish: _handleShareAction,
@@ -161,6 +174,7 @@ class _SpaceScreenState extends State<SpaceScreen> with WidgetsBindingObserver {
                 MapTab(
                   key: ValueKey('map-$_epoch'),
                   space: widget.space,
+                  onOpenSpaces: _openSpaceSwitcher,
                   onOpenSettings: _openSettings,
                   onOpenProfile: _openProfile,
                 ),
