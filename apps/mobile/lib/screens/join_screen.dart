@@ -1,3 +1,4 @@
+import 'package:daily_gallery_design_system/daily_gallery_design_system.dart';
 import 'package:flutter/material.dart';
 
 import '../scope.dart';
@@ -26,8 +27,8 @@ class _JoinScreenState extends State<JoinScreen> {
     try {
       await GalleryScope.of(context).api.client.join(token: widget.token);
       if (mounted) setState(() => _done = true);
-    } catch (error) {
-      if (mounted) setState(() => _error = 'This invite is no longer valid.');
+    } catch (_) {
+      if (mounted) setState(() => _error = '这个邀请已失效，请向空间创建者索取新邀请。');
     } finally {
       if (mounted) setState(() => _busy = false);
     }
@@ -37,48 +38,54 @@ class _JoinScreenState extends State<JoinScreen> {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     return Scaffold(
-      appBar: AppBar(title: const Text('Join space')),
+      appBar: AppBar(title: const Text('加入空间')),
       body: Center(
         child: Padding(
           padding: const EdgeInsets.all(28),
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
-              Icon(
-                _done ? Icons.check_circle_outline : Icons.group_add_outlined,
-                size: 44,
-                color: theme.colorScheme.primary,
+              Container(
+                width: 64,
+                height: 64,
+                decoration: const BoxDecoration(
+                  color: GalleryColors.surfaceSubtle,
+                  shape: BoxShape.circle,
+                ),
+                child: Icon(
+                  _done ? Icons.check_circle_outline : Icons.group_add_outlined,
+                  size: 30,
+                  color: GalleryColors.inkPrimary,
+                ),
               ),
               const SizedBox(height: 16),
               Text(
-                _done ? 'You are in' : 'You were invited to a space',
+                _done ? '已加入空间' : '你被邀请加入一个空间',
                 style: theme.textTheme.headlineSmall,
                 textAlign: TextAlign.center,
               ),
               const SizedBox(height: 8),
               Text(
-                _error ??
-                    (_done
-                        ? 'Open the space to see today\'s photo.'
-                        : 'Join to share one photo a day with this group.'),
+                _error ?? (_done ? '打开空间查看今天的照片。' : '加入后，每天与大家分享一张照片。'),
                 style: theme.textTheme.bodyMedium?.copyWith(
                   color: _error != null
                       ? theme.colorScheme.error
-                      : theme.hintColor,
+                      : GalleryColors.inkSecondary,
                 ),
                 textAlign: TextAlign.center,
               ),
               const SizedBox(height: 24),
-              if (!_done)
-                FilledButton(
-                  onPressed: _busy ? null : _join,
-                  child: Text(_busy ? 'Joining…' : 'Join space'),
-                )
-              else
-                FilledButton(
-                  onPressed: () => Navigator.of(context).maybePop(),
-                  child: const Text('Continue'),
+              SizedBox(
+                width: double.infinity,
+                child: FilledButton(
+                  onPressed: _busy
+                      ? null
+                      : _done
+                      ? () => Navigator.of(context).maybePop()
+                      : _join,
+                  child: Text(_busy ? '正在加入…' : (_done ? '继续' : '加入空间')),
                 ),
+              ),
             ],
           ),
         ),

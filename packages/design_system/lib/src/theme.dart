@@ -1,24 +1,58 @@
 import 'package:flutter/material.dart';
 
-/// Design tokens are the only place raw values live. Widgets consume these,
-/// never ad-hoc paddings or colors.
+/// Single source of truth for the Daily Gallery visual language.
+///
+/// Mirrors `docs/design-spec.md` v1.2.0 and `prototype/styles.css`.
+/// Widgets must consume these tokens instead of declaring raw colours,
+/// radii, spacing or shadows locally.
 abstract final class GalleryColors {
-  static const paper = Color(0xFFF7F3EC);
-  static const paperElevated = Color(0xFFFFFDF8);
-  static const ink = Color(0xFF1C1A17);
-  static const inkMuted = Color(0xFF6B645B);
-  static const accent = Color(0xFFD2603A);
-  static const accentSoft = Color(0xFFF3DDD3);
-  static const line = Color(0xFFE2DACD);
-  static const success = Color(0xFF3D7A5A);
-  static const warning = Color(0xFFB4812C);
-  static const danger = Color(0xFFB3402F);
+  // Surfaces
+  static const surface = Color(0xFFFAFAFA);
+  static const surfaceElevated = Color(0xFFFFFFFF);
+  static const surfaceSubtle = Color(0xFFF2F2F0);
+  static const surfaceSubtleHover = Color(0xFFE8E8E5);
 
-  static const nightPaper = Color(0xFF141210);
-  static const nightElevated = Color(0xFF1E1B18);
-  static const nightInk = Color(0xFFF3EDE3);
-  static const nightMuted = Color(0xFFA79E92);
-  static const nightLine = Color(0xFF2E2A25);
+  // Text / controls
+  static const inkPrimary = Color(0xFF171717);
+  static const inkSecondary = Color(0xFF5C5C5C);
+  static const inkMuted = Color(0xFF737373);
+  static const inkInverse = Color(0xFFFAFAFA);
+
+  // Borders
+  static const borderHairline = Color(0x14171717); // rgba(23,23,23,.08)
+  static const borderStrong = Color(0x29171717); // rgba(23,23,23,.16)
+
+  // Map / globe accent. This yellow is reserved for photo markers.
+  static const markerAccent = Color(0xFFF4D92C);
+  static const markerGlow = Color(0x61F4D92C); // rgba(244,217,44,.38)
+
+  // Status
+  static const danger = Color(0xFFC81E1E);
+  static const dangerBackground = Color(0xFFFEF2F2);
+  static const success = Color(0xFF15803D);
+  static const warning = Color(0xFFB45309);
+
+  // Geographic palette used by the light map canvas.
+  static const mapLand = Color(0xFFF4F3EE);
+  static const mapRoad = Color(0xFFFFFFFF);
+  static const mapGreen = Color(0xFFDDEED8);
+  static const mapWater = Color(0xFFC6E3F6);
+
+  // Backwards-compatible aliases used by older widgets. New code should use
+  // the semantic names above.
+  static const paper = surface;
+  static const paperElevated = surfaceElevated;
+  static const ink = inkPrimary;
+  static const accent = inkPrimary;
+  static const accentSoft = surfaceSubtle;
+  static const line = borderHairline;
+
+  // Dark mode is intentionally quiet; the product primarily ships light.
+  static const nightSurface = Color(0xFF111111);
+  static const nightElevated = Color(0xFF1B1B1B);
+  static const nightInk = Color(0xFFF5F5F5);
+  static const nightMuted = Color(0xFFA3A3A3);
+  static const nightLine = Color(0xFF2E2E2E);
 }
 
 abstract final class GallerySpacing {
@@ -30,13 +64,43 @@ abstract final class GallerySpacing {
   static const xl = 32.0;
   static const xxl = 48.0;
   static const gutter = 20.0;
+  static const timelineBottomPadding = 124.0;
 }
 
 abstract final class GalleryRadii {
-  static const sm = 8.0;
-  static const md = 14.0;
-  static const lg = 22.0;
-  static const pill = 999.0;
+  /// Inputs, text fields.
+  static const input = 16.0;
+
+  /// Bottom sheets, preview cards and dialogs.
+  static const sheet = 24.0;
+
+  /// Timeline photo cards.
+  static const card = 28.0;
+
+  /// Picker thumbnails / inner list containers.
+  static const thumbnail = 22.0;
+
+  static const pill = 9999.0;
+
+  // Legacy aliases.
+  static const sm = input;
+  static const md = sheet;
+  static const lg = card;
+}
+
+abstract final class GalleryShadows {
+  static const card = <BoxShadow>[
+    BoxShadow(color: Color(0x0D171717), blurRadius: 12, offset: Offset(0, 2)),
+  ];
+
+  static const float = <BoxShadow>[
+    BoxShadow(color: Color(0x1A171717), blurRadius: 16, offset: Offset(0, 4)),
+    BoxShadow(color: Color(0x0F171717), blurRadius: 3, offset: Offset(0, 1)),
+  ];
+
+  static const sheet = <BoxShadow>[
+    BoxShadow(color: Color(0x24171717), blurRadius: 32, offset: Offset(0, -8)),
+  ];
 }
 
 abstract final class GalleryDurations {
@@ -46,123 +110,176 @@ abstract final class GalleryDurations {
 
 ThemeData buildGalleryTheme({required Brightness brightness}) {
   final isDark = brightness == Brightness.dark;
+  final surface = isDark ? GalleryColors.nightSurface : GalleryColors.surface;
+  final elevated = isDark
+      ? GalleryColors.nightElevated
+      : GalleryColors.surfaceElevated;
+  final ink = isDark ? GalleryColors.nightInk : GalleryColors.inkPrimary;
+  final muted = isDark ? GalleryColors.nightMuted : GalleryColors.inkSecondary;
+  final line = isDark ? GalleryColors.nightLine : GalleryColors.borderHairline;
+
   final scheme = ColorScheme(
     brightness: brightness,
-    primary: GalleryColors.accent,
-    onPrimary: Colors.white,
-    secondary: isDark ? GalleryColors.nightInk : GalleryColors.ink,
-    onSecondary: isDark ? GalleryColors.nightPaper : GalleryColors.paper,
+    primary: ink,
+    onPrimary: isDark ? GalleryColors.nightSurface : GalleryColors.inkInverse,
+    secondary: muted,
+    onSecondary: surface,
     error: GalleryColors.danger,
     onError: Colors.white,
-    surface: isDark ? GalleryColors.nightPaper : GalleryColors.paper,
-    onSurface: isDark ? GalleryColors.nightInk : GalleryColors.ink,
+    surface: surface,
+    onSurface: ink,
   );
+
   final base = ThemeData(
     useMaterial3: true,
     brightness: brightness,
     colorScheme: scheme,
-    scaffoldBackgroundColor: scheme.surface,
+    scaffoldBackgroundColor: surface,
+    fontFamilyFallback: const [
+      'PingFang SC',
+      'Noto Sans SC',
+      'Hiragino Sans GB',
+      'sans-serif',
+    ],
   );
+
+  final titleStyle = TextStyle(
+    color: ink,
+    fontWeight: FontWeight.w700,
+    letterSpacing: -0.3,
+  );
+
   return base.copyWith(
     textTheme: base.textTheme.copyWith(
-      displaySmall: base.textTheme.displaySmall?.copyWith(
-        fontSize: 34,
-        height: 1.1,
-        fontWeight: FontWeight.w600,
-        letterSpacing: -0.6,
-      ),
-      headlineSmall: base.textTheme.headlineSmall?.copyWith(
-        fontSize: 24,
+      displaySmall: titleStyle.copyWith(
+        fontSize: 28,
         height: 1.2,
-        fontWeight: FontWeight.w600,
-        letterSpacing: -0.3,
+        letterSpacing: -0.8,
       ),
-      titleMedium: base.textTheme.titleMedium?.copyWith(
-        fontSize: 17,
-        fontWeight: FontWeight.w600,
-      ),
-      bodyMedium: base.textTheme.bodyMedium?.copyWith(
-        fontSize: 15,
-        height: 1.45,
-      ),
-      labelLarge: base.textTheme.labelLarge?.copyWith(
+      headlineSmall: titleStyle.copyWith(fontSize: 24, height: 1.2),
+      titleLarge: titleStyle.copyWith(fontSize: 20, height: 1.25),
+      titleMedium: titleStyle.copyWith(fontSize: 15, height: 1.3),
+      bodyLarge: TextStyle(color: ink, fontSize: 15, height: 1.5),
+      bodyMedium: TextStyle(color: ink, fontSize: 15, height: 1.5),
+      labelLarge: TextStyle(
+        color: ink,
         fontSize: 13,
-        letterSpacing: 0.4,
+        height: 1.4,
         fontWeight: FontWeight.w600,
       ),
     ),
     appBarTheme: AppBarTheme(
-      backgroundColor: scheme.surface,
-      foregroundColor: scheme.onSurface,
+      backgroundColor: surface,
+      foregroundColor: ink,
       elevation: 0,
       centerTitle: false,
-      titleTextStyle: base.textTheme.headlineSmall?.copyWith(
-        color: scheme.onSurface,
-      ),
+      titleTextStyle: titleStyle.copyWith(fontSize: 18),
     ),
     cardTheme: CardThemeData(
-      color: isDark ? GalleryColors.nightElevated : GalleryColors.paperElevated,
+      color: elevated,
       elevation: 0,
       margin: EdgeInsets.zero,
       shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(GalleryRadii.md),
-        side: BorderSide(
-          color: isDark ? GalleryColors.nightLine : GalleryColors.line,
-        ),
+        borderRadius: BorderRadius.circular(GalleryRadii.sheet),
+        side: BorderSide(color: line),
       ),
     ),
     inputDecorationTheme: InputDecorationTheme(
       filled: true,
-      fillColor: isDark
-          ? GalleryColors.nightElevated
-          : GalleryColors.paperElevated,
-      contentPadding: const EdgeInsets.symmetric(
-        horizontal: GallerySpacing.md,
-        vertical: GallerySpacing.sm,
-      ),
+      fillColor: elevated,
+      constraints: const BoxConstraints(minHeight: 52),
+      contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+      hintStyle: TextStyle(color: muted),
       border: OutlineInputBorder(
-        borderRadius: BorderRadius.circular(GalleryRadii.sm),
-        borderSide: BorderSide(
-          color: isDark ? GalleryColors.nightLine : GalleryColors.line,
-        ),
+        borderRadius: BorderRadius.circular(GalleryRadii.input),
+        borderSide: BorderSide(color: line, width: 1.5),
       ),
       enabledBorder: OutlineInputBorder(
-        borderRadius: BorderRadius.circular(GalleryRadii.sm),
-        borderSide: BorderSide(
-          color: isDark ? GalleryColors.nightLine : GalleryColors.line,
-        ),
+        borderRadius: BorderRadius.circular(GalleryRadii.input),
+        borderSide: BorderSide(color: line, width: 1.5),
       ),
       focusedBorder: OutlineInputBorder(
-        borderRadius: BorderRadius.circular(GalleryRadii.sm),
-        borderSide: const BorderSide(color: GalleryColors.accent, width: 1.4),
+        borderRadius: BorderRadius.circular(GalleryRadii.input),
+        borderSide: BorderSide(color: ink, width: 1.5),
+      ),
+      errorBorder: OutlineInputBorder(
+        borderRadius: BorderRadius.circular(GalleryRadii.input),
+        borderSide: const BorderSide(color: GalleryColors.danger, width: 1.5),
+      ),
+      focusedErrorBorder: OutlineInputBorder(
+        borderRadius: BorderRadius.circular(GalleryRadii.input),
+        borderSide: const BorderSide(color: GalleryColors.danger, width: 1.5),
       ),
     ),
     filledButtonTheme: FilledButtonThemeData(
       style: FilledButton.styleFrom(
-        backgroundColor: GalleryColors.accent,
-        foregroundColor: Colors.white,
+        backgroundColor: ink,
+        foregroundColor: isDark
+            ? GalleryColors.nightSurface
+            : GalleryColors.inkInverse,
+        disabledBackgroundColor: muted.withValues(alpha: 0.32),
         minimumSize: const Size(0, 48),
-        padding: const EdgeInsets.symmetric(horizontal: GallerySpacing.lg),
+        padding: const EdgeInsets.symmetric(horizontal: 24),
+        textStyle: base.textTheme.labelLarge?.copyWith(
+          fontSize: 15,
+          fontWeight: FontWeight.w600,
+        ),
         shape: RoundedRectangleBorder(
           borderRadius: BorderRadius.circular(GalleryRadii.pill),
         ),
+      ),
+    ),
+    outlinedButtonTheme: OutlinedButtonThemeData(
+      style: OutlinedButton.styleFrom(
+        foregroundColor: ink,
+        backgroundColor: elevated,
+        minimumSize: const Size(0, 48),
+        padding: const EdgeInsets.symmetric(horizontal: 20),
+        side: BorderSide(color: line),
         textStyle: base.textTheme.labelLarge?.copyWith(
-          fontSize: 15,
-          letterSpacing: 0.2,
+          fontSize: 14,
+          fontWeight: FontWeight.w600,
+        ),
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(GalleryRadii.pill),
+        ),
+      ),
+    ),
+    textButtonTheme: TextButtonThemeData(
+      style: TextButton.styleFrom(
+        foregroundColor: ink,
+        minimumSize: const Size(48, 48),
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(GalleryRadii.pill),
+        ),
+      ),
+    ),
+    iconButtonTheme: IconButtonThemeData(
+      style: IconButton.styleFrom(
+        foregroundColor: ink,
+        minimumSize: const Size.square(48),
+      ),
+    ),
+    bottomSheetTheme: BottomSheetThemeData(
+      backgroundColor: Colors.transparent,
+      surfaceTintColor: Colors.transparent,
+      modalBackgroundColor: Colors.transparent,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(
+          top: Radius.circular(GalleryRadii.sheet),
         ),
       ),
     ),
     snackBarTheme: SnackBarThemeData(
       behavior: SnackBarBehavior.floating,
-      backgroundColor: isDark ? GalleryColors.nightInk : GalleryColors.ink,
+      backgroundColor: ink,
       contentTextStyle: TextStyle(
-        color: isDark ? GalleryColors.nightPaper : GalleryColors.paper,
+        color: isDark ? GalleryColors.nightSurface : GalleryColors.inkInverse,
+      ),
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(GalleryRadii.pill),
       ),
     ),
-    dividerTheme: DividerThemeData(
-      color: isDark ? GalleryColors.nightLine : GalleryColors.line,
-      thickness: 1,
-      space: 1,
-    ),
+    dividerTheme: DividerThemeData(color: line, thickness: 1, space: 1),
   );
 }

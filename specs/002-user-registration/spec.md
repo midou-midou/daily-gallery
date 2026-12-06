@@ -105,6 +105,7 @@
 - **FR-013**: 密码不得以明文持久保存，确认密码不得持久保存；两者不得进入日志、分析事件或错误回显。当前页面内可暂存用于重试，离开或销毁后清空，不跨重启恢复。
 - **FR-014**: 表单错误必须与字段关联，以文字表达并可被读屏读取；键盘打开和字体放大时字段与操作可滚动访问。界面视觉与组件样式必须严格对齐设计规范（`docs/design-spec.md` 第 6 节）及 Figma 可交互原型（`prototype/`），统一复用 `packages/design_system` 的浅色（`#FAFAFA` / `#FFFFFF`）、近黑主控件（`#171717`）、`16px` 输入框圆角与 `24px` 浮层圆角 Token，禁止在页面层维护独立平行主题。
 - **FR-015**: iOS 与 Android 分别验收无邮件注册、正确凭据登录同一身份、错误凭据拒绝、四字段边界、密码联动、重复提交及网络失败。
+- **FR-016**: 登录、注册与结果页必须直接使用 `packages/design_system` 的统一主题和组件，遵循 `docs/design-spec.md` 与 `prototype/`：`#FAFAFA` 背景、`28px` 标题、`16px` 圆角输入框、`#171717` 胶囊主按钮；不得在 `apps/mobile` 内维护第二套 `buildAccountTheme` 或等价独立主题。
 
 ### Key Entities *(include if feature involves data)*
 

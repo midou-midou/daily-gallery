@@ -45,7 +45,7 @@ class DailyGalleryApp extends StatelessWidget {
       child: MaterialApp(
         title: 'Daily Gallery',
         debugShowCheckedModeBanner: false,
-        themeMode: ThemeMode.system,
+        themeMode: ThemeMode.light,
         theme: buildGalleryTheme(brightness: Brightness.light),
         darkTheme: buildGalleryTheme(brightness: Brightness.dark),
         home: AuthGate(auth: auth),

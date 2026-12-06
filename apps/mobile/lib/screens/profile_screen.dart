@@ -94,179 +94,172 @@ class _ProfileScreenState extends State<ProfileScreen> {
   }
 
   @override
-  Widget build(BuildContext context) => Theme(
-    data: buildAccountTheme(),
-    child: Scaffold(
-      body: SafeArea(
-        child: Center(
-          child: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 480),
-            child: Column(
-              children: [
-                const Padding(
-                  padding: EdgeInsets.fromLTRB(16, 12, 16, 12),
-                  child: AccountPageHeader(title: '我的', backLabel: '关闭我的页面并返回'),
-                ),
-                const Divider(height: 1, color: accountBorder),
-                Expanded(
-                  child: ListView(
-                    padding: const EdgeInsets.fromLTRB(16, 20, 16, 56),
-                    children: [
-                      const _SectionLabel('个人信息'),
-                      FutureBuilder(
-                        future: _profile,
-                        builder: (_, snapshot) {
-                          if (snapshot.connectionState !=
-                              ConnectionState.done) {
-                            return const AccountCard(child: _ProfileSkeleton());
-                          }
-                          if (snapshot.hasError || !snapshot.hasData) {
-                            return AccountCard(
-                              child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.stretch,
-                                children: [
-                                  const AccountNotice(
-                                    '暂时无法读取个人信息，请检查网络后重试。',
-                                    error: true,
-                                  ),
-                                  const SizedBox(height: 12),
-                                  OutlinedButton.icon(
-                                    onPressed: _retry,
-                                    icon: const Icon(Icons.refresh),
-                                    label: const Text('重试读取个人信息'),
-                                  ),
-                                ],
-                              ),
-                            );
-                          }
-                          final data = snapshot.requireData;
+  Widget build(BuildContext context) => Scaffold(
+    body: SafeArea(
+      child: Center(
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 480),
+          child: Column(
+            children: [
+              const Padding(
+                padding: EdgeInsets.fromLTRB(16, 12, 16, 12),
+                child: AccountPageHeader(title: '我的', backLabel: '关闭我的页面并返回'),
+              ),
+              const Divider(height: 1, color: accountBorder),
+              Expanded(
+                child: ListView(
+                  padding: const EdgeInsets.fromLTRB(16, 20, 16, 56),
+                  children: [
+                    const _SectionLabel('个人信息'),
+                    FutureBuilder(
+                      future: _profile,
+                      builder: (_, snapshot) {
+                        if (snapshot.connectionState != ConnectionState.done) {
+                          return const AccountCard(child: _ProfileSkeleton());
+                        }
+                        if (snapshot.hasError || !snapshot.hasData) {
                           return AccountCard(
                             child: Column(
                               crossAxisAlignment: CrossAxisAlignment.stretch,
                               children: [
-                                Row(
-                                  children: [
-                                    CircleAvatar(
-                                      radius: 26,
-                                      backgroundColor: accountInk,
-                                      foregroundColor: Colors.white,
-                                      child: Text(
-                                        data
-                                                .displayName
-                                                .characters
-                                                .lastOrNull ??
-                                            '·',
-                                        style: const TextStyle(
-                                          fontSize: 20,
-                                          fontWeight: FontWeight.w700,
-                                        ),
-                                      ),
-                                    ),
-                                    const SizedBox(width: 14),
-                                    Expanded(
-                                      child: Column(
-                                        crossAxisAlignment:
-                                            CrossAxisAlignment.start,
-                                        children: [
-                                          const Text(
-                                            '当前登录账号 · 只读',
-                                            style: accountCaption,
-                                          ),
-                                          Text(
-                                            data.displayName,
-                                            style: const TextStyle(
-                                              fontWeight: FontWeight.w700,
-                                              fontSize: 18,
-                                            ),
-                                          ),
-                                        ],
-                                      ),
-                                    ),
-                                  ],
+                                const AccountNotice(
+                                  '暂时无法读取个人信息，请检查网络后重试。',
+                                  error: true,
                                 ),
-                                const SizedBox(height: 14),
-                                AccountCard(
-                                  background: accountSurface,
-                                  padding: EdgeInsets.zero,
-                                  child: Column(
-                                    children: [
-                                      _InfoRow(
-                                        label: '用户名',
-                                        value: data.displayName,
-                                        stacked: true,
-                                      ),
-                                      const Divider(
-                                        height: 1,
-                                        color: accountBorder,
-                                      ),
-                                      _InfoRow(
-                                        label: '注册邮箱',
-                                        value: data.email,
-                                        stacked: true,
-                                      ),
-                                    ],
-                                  ),
-                                ),
-                                const SizedBox(height: 14),
-                                const Text(
-                                  '个人信息仅支持只读查看。切换账号前，请先退出当前设备登录。',
-                                  style: accountCaption,
+                                const SizedBox(height: 12),
+                                OutlinedButton.icon(
+                                  onPressed: _retry,
+                                  icon: const Icon(Icons.refresh),
+                                  label: const Text('重试读取个人信息'),
                                 ),
                               ],
                             ),
                           );
+                        }
+                        final data = snapshot.requireData;
+                        return AccountCard(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.stretch,
+                            children: [
+                              Row(
+                                children: [
+                                  CircleAvatar(
+                                    radius: 26,
+                                    backgroundColor: accountInk,
+                                    foregroundColor: Colors.white,
+                                    child: Text(
+                                      data.displayName.characters.lastOrNull ??
+                                          '·',
+                                      style: const TextStyle(
+                                        fontSize: 20,
+                                        fontWeight: FontWeight.w700,
+                                      ),
+                                    ),
+                                  ),
+                                  const SizedBox(width: 14),
+                                  Expanded(
+                                    child: Column(
+                                      crossAxisAlignment:
+                                          CrossAxisAlignment.start,
+                                      children: [
+                                        const Text(
+                                          '当前登录账号 · 只读',
+                                          style: accountCaption,
+                                        ),
+                                        Text(
+                                          data.displayName,
+                                          style: const TextStyle(
+                                            fontWeight: FontWeight.w700,
+                                            fontSize: 18,
+                                          ),
+                                        ),
+                                      ],
+                                    ),
+                                  ),
+                                ],
+                              ),
+                              const SizedBox(height: 14),
+                              AccountCard(
+                                background: accountSurface,
+                                padding: EdgeInsets.zero,
+                                child: Column(
+                                  children: [
+                                    _InfoRow(
+                                      label: '用户名',
+                                      value: data.displayName,
+                                      stacked: true,
+                                    ),
+                                    const Divider(
+                                      height: 1,
+                                      color: accountBorder,
+                                    ),
+                                    _InfoRow(
+                                      label: '注册邮箱',
+                                      value: data.email,
+                                      stacked: true,
+                                    ),
+                                  ],
+                                ),
+                              ),
+                              const SizedBox(height: 14),
+                              const Text(
+                                '个人信息仅支持只读查看。切换账号前，请先退出当前设备登录。',
+                                style: accountCaption,
+                              ),
+                            ],
+                          ),
+                        );
+                      },
+                    ),
+                    const SizedBox(height: 24),
+                    const _SectionLabel('软件信息'),
+                    AccountCard(
+                      padding: EdgeInsets.zero,
+                      child: FutureBuilder<AppInfo>(
+                        future: _appInfo,
+                        builder: (_, snapshot) {
+                          final info = snapshot.data;
+                          return Column(
+                            children: [
+                              _InfoRow(
+                                label: '应用名称',
+                                value: info?.name ?? 'Daily Gallery',
+                              ),
+                              const Divider(height: 1, color: accountBorder),
+                              _InfoRow(
+                                label: '版本号',
+                                value: info?.version ?? '正在加载…',
+                              ),
+                              const Divider(height: 1, color: accountBorder),
+                              _InfoRow(
+                                label: '构建号',
+                                value: info?.buildNumber ?? '正在加载…',
+                              ),
+                            ],
+                          );
                         },
                       ),
-                      const SizedBox(height: 24),
-                      const _SectionLabel('软件信息'),
-                      AccountCard(
-                        padding: EdgeInsets.zero,
-                        child: FutureBuilder<AppInfo>(
-                          future: _appInfo,
-                          builder: (_, snapshot) {
-                            final info = snapshot.data;
-                            return Column(
-                              children: [
-                                _InfoRow(
-                                  label: '应用名称',
-                                  value: info?.name ?? 'Daily Gallery',
-                                ),
-                                const Divider(height: 1, color: accountBorder),
-                                _InfoRow(
-                                  label: '版本号',
-                                  value: info?.version ?? '正在加载…',
-                                ),
-                                const Divider(height: 1, color: accountBorder),
-                                _InfoRow(
-                                  label: '构建号',
-                                  value: info?.buildNumber ?? '正在加载…',
-                                ),
-                              ],
-                            );
-                          },
-                        ),
+                    ),
+                    const SizedBox(height: 24),
+                    OutlinedButton.icon(
+                      style: OutlinedButton.styleFrom(
+                        foregroundColor: accountDanger,
+                        side: const BorderSide(color: accountDanger),
                       ),
-                      const SizedBox(height: 24),
-                      OutlinedButton.icon(
-                        style: OutlinedButton.styleFrom(
-                          foregroundColor: accountDanger,
-                          side: const BorderSide(color: accountDanger),
-                        ),
-                        onPressed: _signingOut ? null : _confirmSignOut,
-                        icon: const Icon(Icons.logout),
-                        label: const Text('退出登录'),
-                      ),
-                      const SizedBox(height: 10),
-                      const Text(
-                        '仅退出当前设备登录并返回登录页。',
-                        textAlign: TextAlign.center,
-                        style: accountCaption,
-                      ),
-                    ],
-                  ),
+                      onPressed: _signingOut ? null : _confirmSignOut,
+                      icon: const Icon(Icons.logout),
+                      label: const Text('退出登录'),
+                    ),
+                    const SizedBox(height: 10),
+                    const Text(
+                      '仅退出当前设备登录并返回登录页。',
+                      textAlign: TextAlign.center,
+                      style: accountCaption,
+                    ),
+                  ],
                 ),
-              ],
-            ),
+              ),
+            ],
           ),
         ),
       ),

@@ -35,25 +35,28 @@ class _SpacesScreenState extends State<SpacesScreen> {
     final name = await showDialog<String>(
       context: context,
       builder: (context) => AlertDialog(
-        title: const Text('New space'),
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(GalleryRadii.sheet),
+        ),
+        title: const Text('新建空间'),
         content: TextField(
           controller: controller,
           autofocus: true,
           textCapitalization: TextCapitalization.words,
           decoration: const InputDecoration(
-            labelText: 'Space name',
-            hintText: 'Weekend cabin',
+            labelText: '空间名称',
+            hintText: '例如：周末小屋',
           ),
           onSubmitted: (value) => Navigator.pop(context, value),
         ),
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(context),
-            child: const Text('Cancel'),
+            child: const Text('取消'),
           ),
           FilledButton(
             onPressed: () => Navigator.pop(context, controller.text),
-            child: const Text('Create'),
+            child: const Text('创建'),
           ),
         ],
       ),
@@ -69,7 +72,7 @@ class _SpacesScreenState extends State<SpacesScreen> {
       );
       if (mounted) await _refresh();
     } catch (error) {
-      if (mounted) _showError('Could not create the space', error);
+      if (mounted) _showError('创建空间失败', error);
     }
   }
 
@@ -78,13 +81,16 @@ class _SpacesScreenState extends State<SpacesScreen> {
     final code = await showDialog<String>(
       context: context,
       builder: (context) => AlertDialog(
-        title: const Text('Join with a code'),
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(GalleryRadii.sheet),
+        ),
+        title: const Text('使用邀请码加入'),
         content: TextField(
           controller: controller,
           autofocus: true,
           textCapitalization: TextCapitalization.characters,
           decoration: const InputDecoration(
-            labelText: 'Invite code',
+            labelText: '邀请码',
             hintText: 'ABCD2345',
           ),
           onSubmitted: (value) => Navigator.pop(context, value),
@@ -92,11 +98,11 @@ class _SpacesScreenState extends State<SpacesScreen> {
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(context),
-            child: const Text('Cancel'),
+            child: const Text('取消'),
           ),
           FilledButton(
             onPressed: () => Navigator.pop(context, controller.text),
-            child: const Text('Join'),
+            child: const Text('加入'),
           ),
         ],
       ),
@@ -109,50 +115,42 @@ class _SpacesScreenState extends State<SpacesScreen> {
       if (!mounted) return;
       await _refresh();
     } catch (error) {
-      if (mounted) _showError('That code did not work', error);
+      if (mounted) _showError('邀请码不可用', error);
     }
   }
 
   void _showError(String message, Object error) {
     ScaffoldMessenger.of(context)
-        .showSnackBar(SnackBar(content: Text('$message: $error')));
+        .showSnackBar(SnackBar(content: Text('$message：$error')));
+  }
+
+  void _openProfile() {
+    Navigator.of(context)
+        .push(MaterialPageRoute<void>(builder: (_) => const ProfileScreen()));
   }
 
   @override
   Widget build(BuildContext context) {
-    final auth = GalleryScope.of(context).auth;
     return Scaffold(
       appBar: AppBar(
-        title: const Text('Your spaces'),
+        title: const Text('我的空间'),
         actions: [
-          IconButton(
-            onPressed: () => Navigator.of(context).push(
-              MaterialPageRoute<void>(builder: (_) => const ProfileScreen()),
-            ),
-            icon: const Icon(Icons.person_outline),
-            tooltip: '我的',
-          ),
           IconButton(
             onPressed: _join,
             icon: const Icon(Icons.qr_code_2_outlined),
-            tooltip: 'Join with a code',
+            tooltip: '使用邀请码加入',
           ),
-          PopupMenuButton<String>(
-            onSelected: (value) {
-              if (value == 'signout') auth.signOut();
-              if (value == 'join') _join();
-            },
-            itemBuilder: (context) => const [
-              PopupMenuItem(value: 'join', child: Text('Join with a code')),
-              PopupMenuItem(value: 'signout', child: Text('Sign out')),
-            ],
+          Padding(
+            padding: const EdgeInsets.only(right: 8),
+            child: GalleryIconCircleButton(
+              icon: Icons.person_outline,
+              tooltip: '我的',
+              onPressed: _openProfile,
+              subtle: true,
+              size: 44,
+            ),
           ),
         ],
-      ),
-      floatingActionButton: FloatingActionButton.extended(
-        onPressed: _create,
-        icon: const Icon(Icons.add),
-        label: const Text('New space'),
       ),
       body: RefreshIndicator(
         onRefresh: _refresh,
@@ -168,9 +166,9 @@ class _SpacesScreenState extends State<SpacesScreen> {
                 children: [
                   const SizedBox(height: 80),
                   GalleryEmptyState(
-                    title: 'Could not load your spaces',
+                    title: '无法加载空间',
                     message: '${snapshot.error}',
-                    actionLabel: 'Try again',
+                    actionLabel: '重试',
                     onAction: _refresh,
                     icon: Icons.cloud_off_outlined,
                   ),
@@ -180,61 +178,101 @@ class _SpacesScreenState extends State<SpacesScreen> {
             final spaces = snapshot.data ?? const [];
             if (spaces.isEmpty) {
               return ListView(
+                padding: const EdgeInsets.fromLTRB(20, 24, 20, 40),
                 children: [
-                  const SizedBox(height: 40),
                   GalleryEmptyState(
-                    title: 'No spaces yet',
-                    message: 'Create a space for the people you share daily photos with, or join one with an invite code.',
-                    actionLabel: 'Create a space',
+                    title: '还没有空间',
+                    message: '创建一个和亲友分享每日照片的私人空间，或使用邀请码加入。',
+                    actionLabel: '新建空间',
                     onAction: _create,
                     icon: Icons.landscape_outlined,
                   ),
+                  const SizedBox(height: 12),
                   Center(
-                    child: TextButton(
+                    child: OutlinedButton.icon(
                       onPressed: _join,
-                      child: const Text('I have an invite code'),
+                      icon: const Icon(Icons.qr_code_2_outlined, size: 18),
+                      label: const Text('我已有邀请码'),
                     ),
                   ),
                 ],
               );
             }
             return ListView.separated(
-              padding: const EdgeInsets.fromLTRB(20, 8, 20, 96),
-              itemCount: spaces.length,
+              padding: const EdgeInsets.fromLTRB(16, 12, 16, 96),
+              itemCount: spaces.length + 1,
               separatorBuilder: (_, __) => const SizedBox(height: 12),
               itemBuilder: (context, index) {
+                if (index == spaces.length) {
+                  return Padding(
+                    padding: const EdgeInsets.only(top: 8),
+                    child: OutlinedButton.icon(
+                      onPressed: _create,
+                      icon: const Icon(Icons.add, size: 18),
+                      label: const Text('新建空间'),
+                    ),
+                  );
+                }
                 final space = spaces[index];
-                return Card(
-                  child: ListTile(
-                    contentPadding: const EdgeInsets.symmetric(
-                      horizontal: 16,
-                      vertical: 8,
-                    ),
-                    leading: CircleAvatar(
-                      backgroundColor: GalleryColors.accentSoft,
-                      child: Text(
-                        space.name.isEmpty
-                            ? '?'
-                            : space.name.substring(0, 1).toUpperCase(),
-                        style: const TextStyle(
-                          color: GalleryColors.accent,
-                          fontWeight: FontWeight.w600,
-                        ),
-                      ),
-                    ),
-                    title: Text(
-                      space.name,
-                      style: Theme.of(context).textTheme.titleMedium,
-                    ),
-                    subtitle: Text(
-                      space.ownerId == auth.userId
-                          ? 'You own this space'
-                          : 'Shared with you',
-                    ),
-                    trailing: const Icon(Icons.chevron_right),
+                return Material(
+                  color: GalleryColors.surfaceElevated,
+                  borderRadius: BorderRadius.circular(GalleryRadii.sheet),
+                  child: InkWell(
+                    borderRadius: BorderRadius.circular(GalleryRadii.sheet),
                     onTap: () => Navigator.of(context).push(
                       MaterialPageRoute<void>(
                         builder: (_) => SpaceScreen(space: space),
+                      ),
+                    ),
+                    child: Container(
+                      padding: const EdgeInsets.all(14),
+                      decoration: BoxDecoration(
+                        borderRadius: BorderRadius.circular(GalleryRadii.sheet),
+                        border: Border.all(color: GalleryColors.borderHairline),
+                      ),
+                      child: Row(
+                        children: [
+                          CircleAvatar(
+                            radius: 24,
+                            backgroundColor: GalleryColors.inkPrimary,
+                            foregroundColor: GalleryColors.inkInverse,
+                            child: Text(
+                              space.name.isEmpty
+                                  ? '?'
+                                  : space.name.substring(0, 1).toUpperCase(),
+                              style: const TextStyle(
+                                fontWeight: FontWeight.w700,
+                              ),
+                            ),
+                          ),
+                          const SizedBox(width: 14),
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(
+                                  space.name,
+                                  style: const TextStyle(
+                                    fontSize: 16,
+                                    fontWeight: FontWeight.w700,
+                                  ),
+                                ),
+                                const SizedBox(height: 2),
+                                Text(
+                                  space.ownerId ==
+                                          GalleryScope.of(context).auth.userId
+                                      ? '你是创建者'
+                                      : '共享给你的空间',
+                                  style: const TextStyle(
+                                    fontSize: 12,
+                                    color: GalleryColors.inkSecondary,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                          const Icon(Icons.chevron_right, size: 20),
+                        ],
                       ),
                     ),
                   ),

@@ -1,3 +1,4 @@
+import 'package:daily_gallery_design_system/daily_gallery_design_system.dart';
 import 'package:flutter/material.dart';
 
 import 'screens/login_screen.dart';
@@ -8,8 +9,9 @@ class AccountPreviewApp extends StatelessWidget {
   const AccountPreviewApp({super.key});
 
   @override
-  Widget build(BuildContext context) => const MaterialApp(
+  Widget build(BuildContext context) => MaterialApp(
     debugShowCheckedModeBanner: false,
-    home: LoginScreen(preview: true),
+    theme: buildGalleryTheme(brightness: Brightness.light),
+    home: const LoginScreen(preview: true),
   );
 }

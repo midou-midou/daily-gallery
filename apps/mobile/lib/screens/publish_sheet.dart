@@ -9,8 +9,7 @@ import 'package:photo_manager/photo_manager.dart';
 import '../scope.dart';
 import '../sharing/publish_flow.dart';
 
-/// Bottom sheet that walks one photo through the publish attempt: pick, begin,
-/// upload, complete. Every step surfaces the server's own refusal message.
+/// Select-and-publish flow presented as a 24px bottom sheet.
 class PublishSheet extends StatefulWidget {
   const PublishSheet({super.key, required this.space});
 
@@ -21,6 +20,7 @@ class PublishSheet extends StatefulWidget {
       context: context,
       isScrollControlled: true,
       useSafeArea: true,
+      backgroundColor: Colors.transparent,
       builder: (_) => PublishSheet(space: space),
     );
   }
@@ -52,7 +52,7 @@ class _PublishSheetState extends State<PublishSheet> {
         if (mounted) {
           setState(() {
             _loading = false;
-            _error = 'Photo access is needed to share. You can grant it in Settings.';
+            _error = '需要相册权限才能分享照片，请在系统设置中授权。';
           });
         }
         return;
@@ -86,7 +86,7 @@ class _PublishSheetState extends State<PublishSheet> {
     final bytes = await asset.originBytes;
     if (!mounted) return;
     if (bytes == null) {
-      setState(() => _error = 'That photo could not be read.');
+      setState(() => _error = '无法读取这张照片，请选择另一张。');
       return;
     }
     setState(() => _bytes = bytes);
@@ -96,8 +96,9 @@ class _PublishSheetState extends State<PublishSheet> {
     final asset = _selected;
     final bytes = _bytes;
     final sharing = _sharing;
-    if (asset == null || bytes == null || sharing == null || _publishing)
+    if (asset == null || bytes == null || sharing == null || _publishing) {
       return;
+    }
     setState(() {
       _publishing = true;
       _error = null;
@@ -135,109 +136,132 @@ class _PublishSheetState extends State<PublishSheet> {
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    return FractionallySizedBox(
-      heightFactor: 0.86,
-      child: Padding(
-        padding: const EdgeInsets.fromLTRB(20, 16, 20, 16),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Row(
+    return GallerySheetPanel(
+      title: '发今日照片',
+      onClose: () => Navigator.pop(context),
+      child: _loading
+          ? const Center(child: CircularProgressIndicator())
+          : _sharing != null && !_sharing!.canShare
+          ? GalleryEmptyState(
+              icon: Icons.schedule,
+              title: '今天已经分享过了',
+              message: _sharing!.nextShareAt == null
+                  ? '当前 24 小时窗口结束后即可再次分享。'
+                  : '下一次分享窗口：${_formatWhen(_sharing!.nextShareAt!)}。',
+            )
+          : _error != null && _assets.isEmpty
+          ? GalleryEmptyState(
+              icon: Icons.photo_library_outlined,
+              title: '无法读取相册',
+              message: _error!,
+              actionLabel: '重试',
+              onAction: _load,
+            )
+          : Column(
               children: [
                 Expanded(
-                  child: Text(
-                    'Share today\'s photo',
-                    style: theme.textTheme.headlineSmall,
+                  child: GridView.builder(
+                    padding: const EdgeInsets.fromLTRB(20, 16, 20, 8),
+                    gridDelegate:
+                        const SliverGridDelegateWithFixedCrossAxisCount(
+                          crossAxisCount: 2,
+                          crossAxisSpacing: 12,
+                          mainAxisSpacing: 12,
+                          childAspectRatio: 0.82,
+                        ),
+                    itemCount: _assets.length,
+                    itemBuilder: (context, index) {
+                      final asset = _assets[index];
+                      final selected = _selected?.id == asset.id;
+                      return GestureDetector(
+                        onTap: () => _select(asset),
+                        child: Container(
+                          decoration: BoxDecoration(
+                            borderRadius: BorderRadius.circular(
+                              GalleryRadii.thumbnail,
+                            ),
+                            border: Border.all(
+                              color: selected
+                                  ? GalleryColors.inkPrimary
+                                  : Colors.transparent,
+                              width: 2,
+                            ),
+                          ),
+                          child: ClipRRect(
+                            borderRadius: BorderRadius.circular(20),
+                            child: Stack(
+                              fit: StackFit.expand,
+                              children: [
+                                _AssetThumbnail(asset: asset),
+                                Positioned(
+                                  top: 8,
+                                  right: 8,
+                                  child: Container(
+                                    width: 28,
+                                    height: 28,
+                                    decoration: BoxDecoration(
+                                      color: selected
+                                          ? GalleryColors.inkPrimary
+                                          : GalleryColors.surfaceElevated
+                                                .withValues(alpha: 0.88),
+                                      shape: BoxShape.circle,
+                                      border: Border.all(
+                                        color: selected
+                                            ? GalleryColors.inkPrimary
+                                            : GalleryColors.borderStrong,
+                                      ),
+                                    ),
+                                    child: selected
+                                        ? const Icon(
+                                            Icons.check,
+                                            size: 16,
+                                            color: GalleryColors.inkInverse,
+                                          )
+                                        : null,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ),
+                      );
+                    },
                   ),
                 ),
-                IconButton(
-                  onPressed: () => Navigator.pop(context),
-                  icon: const Icon(Icons.close),
+                if (_error != null)
+                  Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 20),
+                    child: Text(
+                      _error!,
+                      style: const TextStyle(
+                        color: GalleryColors.danger,
+                        fontSize: 12,
+                      ),
+                    ),
+                  ),
+                if (_progress != null)
+                  Padding(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 20,
+                      vertical: 8,
+                    ),
+                    child: LinearProgressIndicator(value: _progress),
+                  ),
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(20, 8, 20, 28),
+                  child: SizedBox(
+                    width: double.infinity,
+                    child: FilledButton(
+                      onPressed:
+                          _selected == null || _bytes == null || _publishing
+                          ? null
+                          : _publish,
+                      child: Text(_publishing ? '正在分享…' : '分享这张照片'),
+                    ),
+                  ),
                 ),
               ],
             ),
-            if (_loading)
-              const Expanded(child: Center(child: CircularProgressIndicator()))
-            else if (_sharing != null && !_sharing!.canShare)
-              Expanded(
-                child: GalleryEmptyState(
-                  icon: Icons.schedule,
-                  title: 'Today\'s photo is already shared',
-                  message: _sharing!.nextShareAt == null
-                      ? 'The next window opens after the current 24 hours end.'
-                      : 'The next window opens ${_formatWhen(_sharing!.nextShareAt!)}.',
-                ),
-              )
-            else if (_error != null && _assets.isEmpty)
-              Expanded(
-                child: GalleryEmptyState(
-                  icon: Icons.photo_library_outlined,
-                  title: 'Photos unavailable',
-                  message: _error!,
-                  actionLabel: 'Try again',
-                  onAction: _load,
-                ),
-              )
-            else ...[
-              Expanded(
-                child: GridView.builder(
-                  gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
-                    crossAxisCount: 3,
-                    mainAxisSpacing: 4,
-                    crossAxisSpacing: 4,
-                  ),
-                  itemCount: _assets.length,
-                  itemBuilder: (context, index) {
-                    final asset = _assets[index];
-                    final selected = _selected?.id == asset.id;
-                    return GestureDetector(
-                      onTap: () => _select(asset),
-                      child: Stack(
-                        fit: StackFit.expand,
-                        children: [
-                          _AssetThumbnail(asset: asset),
-                          if (selected)
-                            Container(
-                              decoration: BoxDecoration(
-                                border: Border.all(
-                                  color: GalleryColors.accent,
-                                  width: 3,
-                                ),
-                                color: GalleryColors.accent.withValues(
-                                  alpha: 0.15,
-                                ),
-                              ),
-                            ),
-                        ],
-                      ),
-                    );
-                  },
-                ),
-              ),
-              if (_error != null)
-                Padding(
-                  padding: const EdgeInsets.only(top: 8),
-                  child: Text(
-                    _error!,
-                    style: TextStyle(color: theme.colorScheme.error),
-                  ),
-                ),
-              if (_progress != null) ...[
-                const SizedBox(height: 8),
-                LinearProgressIndicator(value: _progress),
-              ],
-              const SizedBox(height: 8),
-              FilledButton(
-                onPressed: _selected == null || _bytes == null || _publishing
-                    ? null
-                    : _publish,
-                child: Text(_publishing ? 'Sharing…' : 'Share this photo'),
-              ),
-            ],
-          ],
-        ),
-      ),
     );
   }
 }
@@ -250,13 +274,11 @@ class _AssetThumbnail extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return FutureBuilder<Uint8List?>(
-      future: asset.thumbnailDataWithSize(const ThumbnailSize(300, 300)),
+      future: asset.thumbnailDataWithSize(const ThumbnailSize(500, 500)),
       builder: (context, snapshot) {
         final bytes = snapshot.data;
         if (bytes == null) {
-          return ColoredBox(
-            color: Theme.of(context).colorScheme.surfaceContainerHighest,
-          );
+          return const ColoredBox(color: GalleryColors.surfaceSubtle);
         }
         return Image.memory(bytes, fit: BoxFit.cover);
       },
@@ -273,5 +295,5 @@ String _formatWhen(DateTime when) {
       local.day == now.day;
   final clock =
       '${local.hour.toString().padLeft(2, '0')}:${local.minute.toString().padLeft(2, '0')}';
-  return sameDay ? 'today at $clock' : '${local.day}/${local.month} at $clock';
+  return sameDay ? '今天 $clock' : '${local.day}/${local.month} $clock';
 }

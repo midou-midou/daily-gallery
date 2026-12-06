@@ -6,17 +6,27 @@ import 'package:flutter/services.dart';
 
 import '../scope.dart';
 
-/// Sharing controls, invite management and membership for one space.
-class SettingsTab extends StatefulWidget {
-  const SettingsTab({super.key, required this.space});
+/// Daily sharing settings presented as the prototype's 24px bottom sheet.
+class SharingSettingsSheet extends StatefulWidget {
+  const SharingSettingsSheet({super.key, required this.space});
 
   final Space space;
 
+  static Future<void> open(BuildContext context, Space space) {
+    return showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      useSafeArea: true,
+      backgroundColor: Colors.transparent,
+      builder: (_) => SharingSettingsSheet(space: space),
+    );
+  }
+
   @override
-  State<SettingsTab> createState() => _SettingsTabState();
+  State<SharingSettingsSheet> createState() => _SharingSettingsSheetState();
 }
 
-class _SettingsTabState extends State<SettingsTab> {
+class _SharingSettingsSheetState extends State<SharingSettingsSheet> {
   SharingState? _sharing;
   List<Member> _members = const [];
   InviteView? _invite;
@@ -31,10 +41,12 @@ class _SettingsTabState extends State<SettingsTab> {
   }
 
   Future<void> _load() async {
-    setState(() {
-      _loading = true;
-      _error = null;
-    });
+    if (mounted) {
+      setState(() {
+        _loading = true;
+        _error = null;
+      });
+    }
     try {
       final api = GalleryScope.of(context).api.client;
       final results = await Future.wait([
@@ -68,15 +80,10 @@ class _SettingsTabState extends State<SettingsTab> {
         mode: mode,
       );
       if (mounted) setState(() => _sharing = next);
-    } catch (error) {
+    } catch (_) {
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text(
-            'Settings changed elsewhere. Reloaded the latest values.',
-          ),
-        ),
-      );
+      ScaffoldMessenger.of(context)
+          .showSnackBar(const SnackBar(content: Text('设置已在别处更新，正在重新加载。')));
       await _load();
     } finally {
       if (mounted) setState(() => _saving = false);
@@ -87,18 +94,19 @@ class _SettingsTabState extends State<SettingsTab> {
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (context) => AlertDialog(
-        title: const Text('Replace the invite?'),
-        content: const Text(
-          'The current code and link stop working immediately.',
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(GalleryRadii.sheet),
         ),
+        title: const Text('更换邀请码？'),
+        content: const Text('当前邀请码和链接会立即失效。'),
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(context, false),
-            child: const Text('Cancel'),
+            child: const Text('取消'),
           ),
           FilledButton(
             onPressed: () => Navigator.pop(context, true),
-            child: const Text('Replace'),
+            child: const Text('更换'),
           ),
         ],
       ),
@@ -110,9 +118,8 @@ class _SettingsTabState extends State<SettingsTab> {
       if (mounted) setState(() => _invite = invite);
     } catch (error) {
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Could not replace the invite: $error')),
-        );
+        ScaffoldMessenger.of(context)
+            .showSnackBar(SnackBar(content: Text('更换邀请码失败：$error')));
       }
     }
   }
@@ -121,18 +128,19 @@ class _SettingsTabState extends State<SettingsTab> {
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (context) => AlertDialog(
-        title: const Text('Leave this space?'),
-        content: const Text(
-          'Your photos stay until they expire, but you stop sharing and lose access.',
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(GalleryRadii.sheet),
         ),
+        title: const Text('离开这个空间？'),
+        content: const Text('你的照片会保留到到期，但你将停止分享并失去访问权限。'),
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(context, false),
-            child: const Text('Cancel'),
+            child: const Text('取消'),
           ),
           FilledButton(
             onPressed: () => Navigator.pop(context, true),
-            child: const Text('Leave'),
+            child: const Text('离开'),
           ),
         ],
       ),
@@ -144,185 +152,179 @@ class _SettingsTabState extends State<SettingsTab> {
     } catch (error) {
       if (mounted) {
         ScaffoldMessenger.of(context)
-            .showSnackBar(SnackBar(content: Text('Could not leave: $error')));
+            .showSnackBar(SnackBar(content: Text('离开空间失败：$error')));
       }
     }
   }
 
   @override
   Widget build(BuildContext context) {
-    if (_loading) return const Center(child: CircularProgressIndicator());
-    if (_error != null) {
-      return GalleryEmptyState(
-        title: 'Could not load settings',
-        message: _error!,
-        actionLabel: 'Try again',
-        onAction: _load,
-        icon: Icons.cloud_off_outlined,
-      );
-    }
+    return GallerySheetPanel(
+      title: '每日分享设置',
+      onClose: () => Navigator.pop(context),
+      child: _loading
+          ? const Center(child: CircularProgressIndicator())
+          : _error != null
+          ? GalleryEmptyState(
+              title: '无法加载分享设置',
+              message: _error!,
+              actionLabel: '重试',
+              onAction: _load,
+              icon: Icons.cloud_off_outlined,
+            )
+          : _buildContent(context),
+    );
+  }
+
+  Widget _buildContent(BuildContext context) {
     final sharing = _sharing!;
     final theme = Theme.of(context);
     final isOwner =
         widget.space.ownerId == GalleryScope.of(context).auth.userId;
     return ListView(
-      padding: const EdgeInsets.only(bottom: 32),
+      padding: const EdgeInsets.fromLTRB(20, 16, 20, 40),
       children: [
-        const GallerySectionHeader(title: 'Sharing'),
-        Padding(
-          padding: const EdgeInsets.symmetric(
-            horizontal: GallerySpacing.gutter,
+        Container(
+          padding: const EdgeInsets.all(16),
+          decoration: BoxDecoration(
+            color: GalleryColors.surface,
+            borderRadius: BorderRadius.circular(GalleryRadii.sheet),
+            border: Border.all(color: GalleryColors.borderHairline),
           ),
-          child: Card(
-            child: Column(
-              children: [
-                SwitchListTile(
-                  value: !sharing.paused,
-                  onChanged: _saving ? null : (value) => _patch(paused: !value),
-                  title: const Text('Daily sharing'),
-                  subtitle: Text(
-                    sharing.paused
-                        ? 'Paused — nothing is shared automatically.'
-                        : sharing.canShare
-                        ? 'Ready for today\'s photo.'
-                        : 'Next photo opens ${_formatWhen(sharing.nextShareAt)}.',
-                  ),
+          child: Column(
+            children: [
+              SwitchListTile(
+                contentPadding: EdgeInsets.zero,
+                value: !sharing.paused,
+                onChanged: _saving ? null : (value) => _patch(paused: !value),
+                title: const Text('每日自动分享'),
+                subtitle: Text(
+                  sharing.paused
+                      ? '已暂停，不会自动分享任何照片。'
+                      : sharing.canShare
+                      ? '今天可以分享一张照片。'
+                      : '下一次分享窗口：${_formatWhen(sharing.nextShareAt)}。',
                 ),
-                const Divider(height: 1),
-                SwitchListTile(
-                  value: sharing.autoLocation,
-                  onChanged: _saving
-                      ? null
-                      : (value) => _patch(autoLocation: value),
-                  title: const Text('Attach location'),
-                  subtitle: const Text(
-                    'Adds the place to photos that have GPS data.',
-                  ),
-                ),
-                const Divider(height: 1),
-                ListTile(
-                  title: const Text('Mode'),
-                  subtitle: Text(
-                    sharing.mode == 'automatic'
-                        ? 'Automatic: shares the latest photo'
-                        : 'Manual: you choose each photo',
-                  ),
-                  trailing: SegmentedButton<String>(
+              ),
+              const Divider(height: 24),
+              SwitchListTile(
+                contentPadding: EdgeInsets.zero,
+                value: sharing.autoLocation,
+                onChanged: _saving
+                    ? null
+                    : (value) => _patch(autoLocation: value),
+                title: const Text('携带拍摄位置'),
+                subtitle: const Text('仅对带 GPS 信息的照片添加位置，不会实时定位。'),
+              ),
+              const Divider(height: 24),
+              Row(
+                children: [
+                  const Expanded(child: Text('分享模式')),
+                  SegmentedButton<String>(
                     segments: const [
-                      ButtonSegment(value: 'manual', label: Text('Manual')),
-                      ButtonSegment(value: 'automatic', label: Text('Auto')),
+                      ButtonSegment(value: 'manual', label: Text('手动')),
+                      ButtonSegment(value: 'automatic', label: Text('自动')),
                     ],
                     selected: {sharing.mode},
                     onSelectionChanged: _saving
                         ? null
                         : (values) => _patch(mode: values.first),
                   ),
-                ),
-                if (sharing.lastError != null)
-                  Padding(
-                    padding: const EdgeInsets.all(12),
-                    child: Text(
-                      sharing.lastError!,
-                      style: TextStyle(color: theme.colorScheme.error),
-                    ),
+                ],
+              ),
+              if (sharing.lastError != null) ...[
+                const SizedBox(height: 12),
+                Text(
+                  sharing.lastError!,
+                  style: TextStyle(
+                    color: theme.colorScheme.error,
+                    fontSize: 12,
                   ),
+                ),
               ],
-            ),
+            ],
           ),
         ),
-        GallerySectionHeader(
-          title: 'Invite',
-          trailing: TextButton(
-            onPressed: _resetInvite,
-            child: const Text('Replace'),
-          ),
+        const SizedBox(height: 24),
+        Row(
+          children: [
+            const Expanded(
+              child: Text(
+                '邀请成员',
+                style: TextStyle(fontSize: 15, fontWeight: FontWeight.w700),
+              ),
+            ),
+            TextButton(onPressed: _resetInvite, child: const Text('更换邀请码')),
+          ],
         ),
         if (_invite != null)
-          Padding(
-            padding: const EdgeInsets.symmetric(
-              horizontal: GallerySpacing.gutter,
+          Container(
+            margin: const EdgeInsets.only(top: 8),
+            padding: const EdgeInsets.all(16),
+            decoration: BoxDecoration(
+              color: GalleryColors.surface,
+              borderRadius: BorderRadius.circular(GalleryRadii.thumbnail),
+              border: Border.all(color: GalleryColors.borderHairline),
             ),
-            child: Card(
-              child: Padding(
-                padding: const EdgeInsets.all(16),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                const Text('邀请码', style: TextStyle(fontSize: 12)),
+                const SizedBox(height: 4),
+                Row(
                   children: [
-                    Text(
-                      'Code',
-                      style: theme.textTheme.labelLarge?.copyWith(
-                        color: theme.hintColor,
+                    Expanded(
+                      child: SelectableText(
+                        _invite!.code,
+                        style: const TextStyle(
+                          fontSize: 22,
+                          fontWeight: FontWeight.w700,
+                          letterSpacing: 4,
+                          fontFeatures: [FontFeature.tabularFigures()],
+                        ),
                       ),
                     ),
-                    const SizedBox(height: 4),
-                    Row(
-                      children: [
-                        Expanded(
-                          child: Text(
-                            _invite!.code,
-                            style: theme.textTheme.headlineSmall?.copyWith(
-                              letterSpacing: 4,
-                            ),
-                          ),
-                        ),
-                        IconButton(
-                          tooltip: 'Copy code',
-                          onPressed: () async {
-                            await Clipboard.setData(
-                              ClipboardData(text: _invite!.code),
-                            );
-                            if (context.mounted) {
-                              ScaffoldMessenger.of(context).showSnackBar(
-                                const SnackBar(content: Text('Code copied')),
-                              );
-                            }
-                          },
-                          icon: const Icon(Icons.copy_outlined),
-                        ),
-                      ],
-                    ),
-                    const SizedBox(height: 12),
-                    Text(
-                      'Link',
-                      style: theme.textTheme.labelLarge?.copyWith(
-                        color: theme.hintColor,
-                      ),
-                    ),
-                    const SizedBox(height: 4),
-                    Row(
-                      children: [
-                        Expanded(
-                          child: Text(
-                            _invite!.link,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                          ),
-                        ),
-                        IconButton(
-                          tooltip: 'Copy link',
-                          onPressed: () async {
-                            await Clipboard.setData(
-                              ClipboardData(text: _invite!.link),
-                            );
-                            if (context.mounted) {
-                              ScaffoldMessenger.of(context).showSnackBar(
-                                const SnackBar(content: Text('Link copied')),
-                              );
-                            }
-                          },
-                          icon: const Icon(Icons.link_outlined),
-                        ),
-                      ],
+                    IconButton(
+                      tooltip: '复制邀请码',
+                      onPressed: () async {
+                        await Clipboard.setData(
+                          ClipboardData(text: _invite!.code),
+                        );
+                        if (context.mounted) {
+                          ScaffoldMessenger.of(context).showSnackBar(
+                            const SnackBar(content: Text('邀请码已复制')),
+                          );
+                        }
+                      },
+                      icon: const Icon(Icons.copy_outlined),
                     ),
                   ],
                 ),
-              ),
+                const SizedBox(height: 12),
+                Text(
+                  _invite!.link,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(
+                    fontSize: 12,
+                    color: GalleryColors.inkSecondary,
+                  ),
+                ),
+              ],
             ),
           ),
-        const GallerySectionHeader(title: 'Members'),
+        const SizedBox(height: 24),
+        const Text(
+          '成员',
+          style: TextStyle(fontSize: 15, fontWeight: FontWeight.w700),
+        ),
+        const SizedBox(height: 8),
         for (final member in _members)
           ListTile(
+            contentPadding: EdgeInsets.zero,
             leading: CircleAvatar(
+              backgroundColor: GalleryColors.inkPrimary,
+              foregroundColor: GalleryColors.inkInverse,
               child: Text(
                 member.displayName.isEmpty
                     ? '?'
@@ -330,22 +332,23 @@ class _SettingsTabState extends State<SettingsTab> {
               ),
             ),
             title: Text(member.displayName),
-            subtitle: Text(member.role == 'owner' ? 'Owner' : 'Member'),
+            subtitle: Text(member.role == 'owner' ? '创建者' : '成员'),
             trailing: member.id == GalleryScope.of(context).auth.userId
-                ? const GalleryStatusPill(label: 'You')
+                ? const GalleryStatusPill(label: '我')
                 : null,
           ),
-        const SizedBox(height: 16),
-        Padding(
-          padding: const EdgeInsets.symmetric(
-            horizontal: GallerySpacing.gutter,
-          ),
-          child: OutlinedButton(
-            onPressed: isOwner ? null : _leave,
-            child: Text(
-              isOwner ? 'Owners cannot leave their own space' : 'Leave space',
+        const SizedBox(height: 24),
+        OutlinedButton.icon(
+          onPressed: isOwner ? null : _leave,
+          style: OutlinedButton.styleFrom(
+            foregroundColor: GalleryColors.danger,
+            side: BorderSide(
+              color: GalleryColors.danger.withValues(alpha: 0.28),
             ),
+            backgroundColor: GalleryColors.dangerBackground,
           ),
+          icon: const Icon(Icons.logout, size: 18),
+          label: Text(isOwner ? '创建者不能离开自己的空间' : '离开空间'),
         ),
       ],
     );
@@ -353,13 +356,15 @@ class _SettingsTabState extends State<SettingsTab> {
 }
 
 String _formatWhen(DateTime? when) {
-  if (when == null) return 'soon';
+  if (when == null) return '稍后';
   final local = when.toLocal();
   final now = DateTime.now();
+  final clock =
+      '${local.hour.toString().padLeft(2, '0')}:${local.minute.toString().padLeft(2, '0')}';
   if (local.year == now.year &&
       local.month == now.month &&
       local.day == now.day) {
-    return 'today at ${local.hour.toString().padLeft(2, '0')}:${local.minute.toString().padLeft(2, '0')}';
+    return '今天 $clock';
   }
-  return '${local.day}/${local.month} at ${local.hour.toString().padLeft(2, '0')}:${local.minute.toString().padLeft(2, '0')}';
+  return '${local.day}/${local.month} $clock';
 }

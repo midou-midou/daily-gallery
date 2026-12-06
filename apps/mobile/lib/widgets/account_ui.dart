@@ -1,36 +1,25 @@
+import 'package:daily_gallery_design_system/daily_gallery_design_system.dart';
 import 'package:flutter/material.dart';
 
-const accountInk = Color(0xff171717);
-const accountSurface = Color(0xfffafafa);
-const accountBorder = Color(0xffe5e5e5);
-const accountMuted = Color(0xff525252);
-const accountDanger = Color(0xffb91c1c);
-const accountCaption = TextStyle(fontSize: 12, color: accountMuted);
-
-ThemeData buildAccountTheme() => ThemeData(
-  fontFamilyFallback: const ['Noto Sans SC'],
-  colorScheme: ColorScheme.fromSeed(
-    seedColor: accountInk,
-  ).copyWith(primary: accountInk, surface: Colors.white, error: accountDanger),
-  scaffoldBackgroundColor: accountSurface,
-  filledButtonTheme: FilledButtonThemeData(
-    style: FilledButton.styleFrom(
-      backgroundColor: accountInk,
-      foregroundColor: Colors.white,
-      minimumSize: const Size(0, 48),
-    ),
-  ),
-  outlinedButtonTheme: OutlinedButtonThemeData(
-    style: OutlinedButton.styleFrom(
-      foregroundColor: accountInk,
-      minimumSize: const Size(0, 48),
-      side: const BorderSide(color: accountBorder),
-    ),
-  ),
+/// Compatibility aliases for the auth/profile screens. These now point at the
+/// shared design-system tokens instead of defining a second app theme.
+const accountInk = GalleryColors.inkPrimary;
+const accountSurface = GalleryColors.surface;
+const accountBorder = GalleryColors.borderStrong;
+const accountMuted = GalleryColors.inkSecondary;
+const accountDanger = GalleryColors.danger;
+const accountCaption = TextStyle(
+  fontSize: 12,
+  height: 1.45,
+  color: GalleryColors.inkMuted,
 );
 
 class AccountPageHeader extends StatelessWidget {
-  const AccountPageHeader({required this.title, required this.backLabel});
+  const AccountPageHeader({
+    super.key,
+    required this.title,
+    required this.backLabel,
+  });
 
   final String title;
   final String backLabel;
@@ -38,20 +27,18 @@ class AccountPageHeader extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Row(
     children: [
-      IconButton(
+      GalleryIconCircleButton(
+        icon: Icons.arrow_back,
         tooltip: backLabel,
         onPressed: () => Navigator.of(context).pop(),
-        style: IconButton.styleFrom(
-          backgroundColor: const Color(0xfff2f2f2),
-          minimumSize: const Size.square(48),
-        ),
-        icon: const Icon(Icons.arrow_back),
+        subtle: true,
       ),
       Expanded(
         child: Text(
           title,
           textAlign: TextAlign.center,
-          style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w700),
+          style: Theme.of(context).textTheme.titleMedium
+              ?.copyWith(fontSize: 18),
         ),
       ),
       const SizedBox(width: 48),
@@ -60,7 +47,7 @@ class AccountPageHeader extends StatelessWidget {
 }
 
 class AccountNotice extends StatelessWidget {
-  const AccountNotice(this.message, {this.error = false});
+  const AccountNotice(this.message, {super.key, this.error = false});
 
   final String message;
   final bool error;
@@ -71,25 +58,36 @@ class AccountNotice extends StatelessWidget {
     child: Container(
       padding: const EdgeInsets.all(12),
       decoration: BoxDecoration(
-        color: error ? const Color(0xfffef2f2) : const Color(0xfff4f4f5),
+        color: error
+            ? GalleryColors.dangerBackground
+            : GalleryColors.surfaceSubtle,
         border: Border.all(
-          color: error ? const Color(0xfffecaca) : accountBorder,
+          color: error
+              ? GalleryColors.danger.withValues(alpha: 0.28)
+              : GalleryColors.borderHairline,
         ),
-        borderRadius: BorderRadius.circular(16),
+        borderRadius: BorderRadius.circular(GalleryRadii.input),
       ),
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           if (error) ...[
-            const Icon(Icons.error_outline, color: accountDanger, size: 18),
+            const Icon(
+              Icons.error_outline,
+              color: GalleryColors.danger,
+              size: 18,
+            ),
             const SizedBox(width: 8),
           ],
           Expanded(
             child: Text(
               message,
               style: TextStyle(
-                color: error ? accountDanger : accountMuted,
+                color: error
+                    ? GalleryColors.danger
+                    : GalleryColors.inkSecondary,
                 fontSize: 13,
+                height: 1.45,
               ),
             ),
           ),
@@ -101,9 +99,10 @@ class AccountNotice extends StatelessWidget {
 
 class AccountCard extends StatelessWidget {
   const AccountCard({
+    super.key,
     required this.child,
     this.padding = const EdgeInsets.symmetric(vertical: 18, horizontal: 16),
-    this.background = Colors.white,
+    this.background = GalleryColors.surfaceElevated,
   });
 
   final Widget child;
@@ -114,8 +113,9 @@ class AccountCard extends StatelessWidget {
   Widget build(BuildContext context) => DecoratedBox(
     decoration: BoxDecoration(
       color: background,
-      border: Border.all(color: accountBorder),
-      borderRadius: BorderRadius.circular(24),
+      border: Border.all(color: GalleryColors.borderHairline),
+      borderRadius: BorderRadius.circular(GalleryRadii.sheet),
+      boxShadow: GalleryShadows.card,
     ),
     child: Padding(padding: padding, child: child),
   );
