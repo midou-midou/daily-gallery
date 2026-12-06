@@ -163,28 +163,24 @@ class _SpaceScreenState extends State<SpaceScreen> with WidgetsBindingObserver {
       body: Stack(
         children: [
           Positioned.fill(
-            child: IndexedStack(
-              index: _index,
-              children: [
-                TimelineTab(
-                  key: ValueKey('timeline-$_epoch'),
-                  space: widget.space,
-                  onOpenSpaces: _openSpaceSwitcher,
-                  onOpenSettings: _openSettings,
-                  onOpenProfile: _openProfile,
-                  onPublish: _handleShareAction,
-                ),
-                MapTab(
-                  key: ValueKey('map-$_epoch'),
-                  active: _index == 1,
-                  onBack: () => setState(() => _index = 0),
-                  space: widget.space,
-                  onOpenSpaces: _openSpaceSwitcher,
-                  onOpenSettings: _openSettings,
-                  onOpenProfile: _openProfile,
-                ),
-              ],
-            ),
+            child: _index == 0
+                ? TimelineTab(
+                    key: ValueKey('timeline-$_epoch'),
+                    space: widget.space,
+                    onOpenSpaces: _openSpaceSwitcher,
+                    onOpenSettings: _openSettings,
+                    onOpenProfile: _openProfile,
+                    onPublish: _handleShareAction,
+                  )
+                : MapTab(
+                    key: ValueKey('map-$_epoch'),
+                    active: true,
+                    onBack: () => setState(() => _index = 0),
+                    space: widget.space,
+                    onOpenSpaces: _openSpaceSwitcher,
+                    onOpenSettings: _openSettings,
+                    onOpenProfile: _openProfile,
+                  ),
           ),
           Positioned(
             left: 0,
