@@ -115,6 +115,7 @@ class _TimelineTabState extends State<TimelineTab> {
           children: [
             _TimelineHeader(
               space: widget.space,
+              photoCount: _items.length,
               onOpenSettings: widget.onOpenSettings,
               onOpenProfile: widget.onOpenProfile,
             ),
@@ -141,7 +142,7 @@ class _TimelineTabState extends State<TimelineTab> {
             else if (_items.isEmpty)
               GalleryEmptyState(
                 title: '这个空间还没有照片',
-                message: '分享今天的一张照片，开始属于你们的每日记录。',
+                message: '本周 0 张有效照片。分享今天的一张照片，开始属于你们的每日记录。',
                 actionLabel: '发今日照片',
                 onAction: widget.onPublish,
                 icon: Icons.wb_sunny_outlined,
@@ -222,11 +223,13 @@ class _TimelineTabState extends State<TimelineTab> {
 class _TimelineHeader extends StatelessWidget {
   const _TimelineHeader({
     required this.space,
+    required this.photoCount,
     required this.onOpenSettings,
     required this.onOpenProfile,
   });
 
   final Space space;
+  final int photoCount;
   final VoidCallback onOpenSettings;
   final VoidCallback onOpenProfile;
 
@@ -284,9 +287,9 @@ class _TimelineHeader extends StatelessWidget {
                               letterSpacing: -0.2,
                             ),
                           ),
-                          const Text(
-                            '7 天内有效 · 每日一张',
-                            style: TextStyle(
+                          Text(
+                            '7 天内有效 · $photoCount 张',
+                            style: const TextStyle(
                               fontSize: 11,
                               color: GalleryColors.inkMuted,
                             ),
