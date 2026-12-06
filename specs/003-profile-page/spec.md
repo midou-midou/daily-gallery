@@ -75,6 +75,7 @@
 - **FR-006**: 退出只影响当前设备的会话，须保留账户、空间成员关系、已成功发布的照片及其他设备的会话。
 - **FR-007**: 软件信息须显示应用名称、当前安装版本号及构建号，断网时仍可查看。
 - **FR-008**: iOS 和 Android 均须支持读屏、系统字体放大和滚动，长字段完整可读，退出确认和返回入口可操作。验收分别覆盖 iOS 返回操作、Android 系统返回及两端安全区域。
+- **FR-009**: 「我的」页面必须复用 `packages/design_system` 的统一主题与组件，视觉遵循 `docs/design-spec.md` 与 `prototype/` 的浅色极简黑白规范及 `24px` 卡片/弹窗圆角；不得在页面内覆盖独立 Theme，也不得新增第三个底部主 Tab。
 
 ### Key Entities *(include if feature involves data)*
 

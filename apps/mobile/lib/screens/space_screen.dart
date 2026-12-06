@@ -1,3 +1,4 @@
+import 'package:daily_gallery_design_system/daily_gallery_design_system.dart';
 import 'package:daily_gallery_domain/daily_gallery_domain.dart';
 import 'package:flutter/material.dart';
 
@@ -9,6 +10,8 @@ import 'publish_sheet.dart';
 import 'settings_tab.dart';
 import 'timeline_tab.dart';
 
+/// The two-page shell from the Figma prototype: Timeline + Earth/Map.
+/// Settings, space management and publishing live in floating sheets.
 class SpaceScreen extends StatefulWidget {
   const SpaceScreen({super.key, required this.space});
 
@@ -49,8 +52,7 @@ class _SpaceScreenState extends State<SpaceScreen> with WidgetsBindingObserver {
           .shareIfDue(widget.space);
       if (photo != null && mounted) setState(() => _epoch++);
     } catch (_) {
-      // Offline resumes and permission changes stay silent here; the settings
-      // tab surfaces the server's last sharing error.
+      // Offline resumes stay quiet; the settings sheet surfaces lastError.
     } finally {
       _autoRunning = false;
     }
@@ -61,46 +63,62 @@ class _SpaceScreenState extends State<SpaceScreen> with WidgetsBindingObserver {
     if (published == true && mounted) setState(() => _epoch++);
   }
 
+  Future<void> _openSettings() async {
+    await SharingSettingsSheet.open(context, widget.space);
+    if (mounted) setState(() => _epoch++);
+  }
+
+  void _openProfile() {
+    Navigator.of(context)
+        .push(MaterialPageRoute<void>(builder: (_) => const ProfileScreen()));
+  }
+
   @override
   Widget build(BuildContext context) {
-    return DefaultTabController(
-      length: 3,
-      initialIndex: _index,
-      child: Scaffold(
-        appBar: AppBar(
-          title: Text(widget.space.name),
-          actions: [
-            IconButton(
-              onPressed: () => Navigator.of(context).push(
-                MaterialPageRoute<void>(builder: (_) => const ProfileScreen()),
-              ),
-              icon: const Icon(Icons.person_outline),
-              tooltip: '我的',
+    return Scaffold(
+      backgroundColor: GalleryColors.surface,
+      body: Stack(
+        children: [
+          Positioned.fill(
+            child: IndexedStack(
+              index: _index,
+              children: [
+                TimelineTab(
+                  key: ValueKey('timeline-$_epoch'),
+                  space: widget.space,
+                  onOpenSettings: _openSettings,
+                  onOpenProfile: _openProfile,
+                  onPublish: _openPublish,
+                ),
+                MapTab(
+                  key: ValueKey('map-$_epoch'),
+                  space: widget.space,
+                  onOpenSettings: _openSettings,
+                  onOpenProfile: _openProfile,
+                ),
+              ],
             ),
-          ],
-          bottom: TabBar(
-            onTap: (index) => setState(() => _index = index),
-            tabs: const [
-              Tab(text: 'Today'),
-              Tab(text: 'Map'),
-              Tab(text: 'Settings'),
-            ],
           ),
-        ),
-        body: TabBarView(
-          children: [
-            TimelineTab(key: ValueKey('timeline-$_epoch'), space: widget.space),
-            MapTab(key: ValueKey('map-$_epoch'), space: widget.space),
-            SettingsTab(space: widget.space),
-          ],
-        ),
-        floatingActionButton: _index == 2
-            ? null
-            : FloatingActionButton.extended(
-                onPressed: _openPublish,
-                icon: const Icon(Icons.add_a_photo_outlined),
-                label: const Text('Share'),
+          Positioned(
+            left: 0,
+            right: 0,
+            bottom: 0,
+            child: GalleryBottomDock(
+              left: GalleryDockCapsule(
+                label: '时间线',
+                icon: Icons.view_agenda_outlined,
+                dark: _index == 0,
+                onPressed: () => setState(() => _index = 0),
               ),
+              right: GalleryDockCapsule(
+                label: _index == 1 ? '发今日照片' : '发今日照片',
+                icon: Icons.add_a_photo_outlined,
+                dark: true,
+                onPressed: _openPublish,
+              ),
+            ),
+          ),
+        ],
       ),
     );
   }

@@ -180,168 +180,163 @@ class _AuthScreenState extends State<LoginScreen> {
 
   @override
   Widget build(BuildContext context) {
-    return Theme(
-      data: buildAccountTheme(),
-      child: _AuthPage(
-        header: _register
-            ? const AccountPageHeader(title: '创建账户', backLabel: '返回登录')
-            : const _BrandHeader(badge: '邮箱密码登录'),
-        children: [
-          _Hero(
-            title: _register ? '创建你的账户' : '欢迎回来',
-            subtitle: _register
-                ? '填写邮箱、用户名与密码即可完成注册，无需验证邮件，保存完成后立即可登录。'
-                : '使用注册邮箱与密码登录，与亲友在私人空间分享每日一张照片。',
-          ),
-          if (_message case final message?) ...[
-            AccountNotice(message, error: true),
-            const SizedBox(height: 16),
-          ],
-          if (_profileRecovery) ...[
-            AccountCard(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  const Text(
-                    '待补全资料的账户',
-                    style: TextStyle(fontWeight: FontWeight.w700),
-                  ),
-                  Text('${_email.text} · ${_name.text}', style: accountCaption),
-                  const SizedBox(height: 10),
-                  FilledButton(
-                    onPressed: () =>
-                        _finishRegistration(_email.text.trim().toLowerCase()),
-                    child: const Text('重试补全资料'),
-                  ),
-                ],
-              ),
-            ),
-            const SizedBox(height: 16),
-          ],
-          Form(
-            key: _form,
+    return _AuthPage(
+      header: _register
+          ? const AccountPageHeader(title: '创建账户', backLabel: '返回登录')
+          : const _BrandHeader(badge: '邮箱密码登录'),
+      children: [
+        _Hero(
+          title: _register ? '创建你的账户' : '欢迎回来',
+          subtitle: _register
+              ? '填写邮箱、用户名与密码即可完成注册，无需验证邮件，保存完成后立即可登录。'
+              : '使用注册邮箱与密码登录，与亲友在私人空间分享每日一张照片。',
+        ),
+        if (_message case final message?) ...[
+          AccountNotice(message, error: true),
+          const SizedBox(height: 16),
+        ],
+        if (_profileRecovery) ...[
+          AccountCard(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                _Field(
-                  label: '邮箱',
-                  hint: 'name@example.com',
-                  controller: _email,
-                  keyboardType: TextInputType.emailAddress,
-                  helper: _register ? '不区分大小写，保留点号与加号别名。' : null,
-                  validate: (value) {
-                    final email = value.trim();
-                    if (email.isEmpty) return '请输入邮箱';
-                    if (!RegExp(r'^[^\s@]+@[^\s@]+\.[^\s@]+$')
-                        .hasMatch(email)) {
-                      return '请输入有效的邮箱地址';
-                    }
-                    return null;
-                  },
+                const Text(
+                  '待补全资料的账户',
+                  style: TextStyle(fontWeight: FontWeight.w700),
                 ),
-                if (_register)
-                  _Field(
-                    label: '用户名',
-                    hint: '例如：林夏 或 Nova 🧑‍🚀',
-                    controller: _name,
-                    helper: '2–30 个字符，支持中文、普通空格与标准 Emoji，允许重名。',
-                    counter: (value) =>
-                        '${value.trim().characters.length} / 30',
-                    validate: (value) {
-                      final length = value.trim().characters.length;
-                      return length < 2 || length > 30 ? '请输入 2–30 个字符' : null;
-                    },
-                  ),
-                _Field(
-                  label: '密码',
-                  hint: _register ? '至少 15 个字符' : '请输入登录密码',
-                  controller: _password,
-                  secret: true,
-                  helper: _register
-                      ? '至少 15 个字符且不超过 72 个 UTF-8 字节，允许空格与中文，不强制大小写混合。'
-                      : null,
-                  counter: _register
-                      ? (value) =>
-                            '${value.runes.length} 字符 · ${utf8.encode(value).length}/72 字节'
-                      : null,
-                  onChanged: (_) {
-                    if (_submitted || _confirmation.text.isNotEmpty) {
-                      _confirmationField.currentState?.validate();
-                    }
-                  },
-                  validate: (value) {
-                    if (value.isEmpty) return '请输入密码';
-                    if (_register &&
-                        (value.runes.length < 15 ||
-                            utf8.encode(value).length > 72)) {
-                      return '密码须至少 15 个字符且不超过 72 个 UTF-8 字节';
-                    }
-                    return null;
-                  },
-                ),
-                if (_register)
-                  _Field(
-                    fieldKey: _confirmationField,
-                    label: '确认密码',
-                    hint: '再次输入完整密码',
-                    controller: _confirmation,
-                    secret: true,
-                    helper: '须与上方密码逐字一致，不裁剪首尾空格。',
-                    validate: (value) {
-                      if (value.isEmpty) return '请再次输入密码';
-                      return value == _password.text ? null : '两次输入的密码不一致';
-                    },
-                  ),
+                Text('${_email.text} · ${_name.text}', style: accountCaption),
+                const SizedBox(height: 10),
                 FilledButton(
-                  onPressed: _busy ? null : _submit,
-                  child: Text(
-                    _register
-                        ? (_busy ? '正在创建账户…' : (_retry ? '重试提交注册' : '创建账户'))
-                        : (_busy ? '正在登录…' : '登录'),
-                  ),
+                  onPressed: () =>
+                      _finishRegistration(_email.text.trim().toLowerCase()),
+                  child: const Text('重试补全资料'),
                 ),
-                const SizedBox(height: 16),
-                if (_register)
-                  TextButton(
-                    onPressed: () => Navigator.of(context).pop(),
-                    child: const Text('已有账户？返回登录'),
-                  )
-                else
-                  OutlinedButton(
-                    onPressed: _busy ? null : _openRegistration,
-                    child: const Text('创建新账户'),
-                  ),
               ],
             ),
           ),
-          if (!_register && widget.preview) ...[
-            const SizedBox(height: 24),
-            AccountCard(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  const Text('原型演示账号（一键填入后点登录）', style: accountCaption),
-                  const SizedBox(height: 8),
-                  Wrap(
-                    spacing: 8,
-                    children: [
-                      for (final account in _demoAccounts)
-                        ActionChip(
-                          label: Text(account.label),
-                          onPressed: () {
-                            _email.text = account.email;
-                            _password.text = account.password;
-                            setState(() => _message = null);
-                          },
-                        ),
-                    ],
-                  ),
-                ],
-              ),
-            ),
-          ],
+          const SizedBox(height: 16),
         ],
-      ),
+        Form(
+          key: _form,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              _Field(
+                label: '邮箱',
+                hint: 'name@example.com',
+                controller: _email,
+                keyboardType: TextInputType.emailAddress,
+                helper: _register ? '不区分大小写，保留点号与加号别名。' : null,
+                validate: (value) {
+                  final email = value.trim();
+                  if (email.isEmpty) return '请输入邮箱';
+                  if (!RegExp(r'^[^\s@]+@[^\s@]+\.[^\s@]+$').hasMatch(email)) {
+                    return '请输入有效的邮箱地址';
+                  }
+                  return null;
+                },
+              ),
+              if (_register)
+                _Field(
+                  label: '用户名',
+                  hint: '例如：林夏 或 Nova 🧑‍🚀',
+                  controller: _name,
+                  helper: '2–30 个字符，支持中文、普通空格与标准 Emoji，允许重名。',
+                  counter: (value) => '${value.trim().characters.length} / 30',
+                  validate: (value) {
+                    final length = value.trim().characters.length;
+                    return length < 2 || length > 30 ? '请输入 2–30 个字符' : null;
+                  },
+                ),
+              _Field(
+                label: '密码',
+                hint: _register ? '至少 15 个字符' : '请输入登录密码',
+                controller: _password,
+                secret: true,
+                helper: _register
+                    ? '至少 15 个字符且不超过 72 个 UTF-8 字节，允许空格与中文，不强制大小写混合。'
+                    : null,
+                counter: _register
+                    ? (value) =>
+                          '${value.runes.length} 字符 · ${utf8.encode(value).length}/72 字节'
+                    : null,
+                onChanged: (_) {
+                  if (_submitted || _confirmation.text.isNotEmpty) {
+                    _confirmationField.currentState?.validate();
+                  }
+                },
+                validate: (value) {
+                  if (value.isEmpty) return '请输入密码';
+                  if (_register &&
+                      (value.runes.length < 15 ||
+                          utf8.encode(value).length > 72)) {
+                    return '密码须至少 15 个字符且不超过 72 个 UTF-8 字节';
+                  }
+                  return null;
+                },
+              ),
+              if (_register)
+                _Field(
+                  fieldKey: _confirmationField,
+                  label: '确认密码',
+                  hint: '再次输入完整密码',
+                  controller: _confirmation,
+                  secret: true,
+                  helper: '须与上方密码逐字一致，不裁剪首尾空格。',
+                  validate: (value) {
+                    if (value.isEmpty) return '请再次输入密码';
+                    return value == _password.text ? null : '两次输入的密码不一致';
+                  },
+                ),
+              FilledButton(
+                onPressed: _busy ? null : _submit,
+                child: Text(
+                  _register
+                      ? (_busy ? '正在创建账户…' : (_retry ? '重试提交注册' : '创建账户'))
+                      : (_busy ? '正在登录…' : '登录'),
+                ),
+              ),
+              const SizedBox(height: 16),
+              if (_register)
+                TextButton(
+                  onPressed: () => Navigator.of(context).pop(),
+                  child: const Text('已有账户？返回登录'),
+                )
+              else
+                OutlinedButton(
+                  onPressed: _busy ? null : _openRegistration,
+                  child: const Text('创建新账户'),
+                ),
+            ],
+          ),
+        ),
+        if (!_register && widget.preview) ...[
+          const SizedBox(height: 24),
+          AccountCard(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                const Text('原型演示账号（一键填入后点登录）', style: accountCaption),
+                const SizedBox(height: 8),
+                Wrap(
+                  spacing: 8,
+                  children: [
+                    for (final account in _demoAccounts)
+                      ActionChip(
+                        label: Text(account.label),
+                        onPressed: () {
+                          _email.text = account.email;
+                          _password.text = account.password;
+                          setState(() => _message = null);
+                        },
+                      ),
+                  ],
+                ),
+              ],
+            ),
+          ),
+        ],
+      ],
     );
   }
 }
@@ -506,44 +501,41 @@ class _RegistrationResult extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Theme(
-      data: buildAccountTheme(),
-      child: _AuthPage(
-        header: const _BrandHeader(badge: '无需验证邮件'),
-        children: [
-          Center(
-            child: Container(
-              width: 64,
-              height: 64,
-              decoration: const BoxDecoration(
-                color: accountInk,
-                shape: BoxShape.circle,
-              ),
-              child: const Icon(
-                Icons.check_circle_outline,
-                color: Colors.white,
-                size: 30,
-              ),
+    return _AuthPage(
+      header: const _BrandHeader(badge: '无需验证邮件'),
+      children: [
+        Center(
+          child: Container(
+            width: 64,
+            height: 64,
+            decoration: const BoxDecoration(
+              color: accountInk,
+              shape: BoxShape.circle,
+            ),
+            child: const Icon(
+              Icons.check_circle_outline,
+              color: Colors.white,
+              size: 30,
             ),
           ),
-          const SizedBox(height: 16),
-          _Hero(
-            title: '可前往登录',
-            subtitle: '账户请求已处理完成，全程无需查收验证邮件。现在可以使用 $email 和密码直接登录应用。',
-            centered: true,
-          ),
-          const AccountNotice('若该邮箱此前已注册，原账户密码、用户名与空间资料均保持不变；新创建的账户现已立即可用。'),
-          const SizedBox(height: 20),
-          FilledButton(
-            onPressed: () => Navigator.of(context).pop(email),
-            child: const Text('前往登录'),
-          ),
-          TextButton(
-            onPressed: () => Navigator.of(context).pop(''),
-            child: const Text('使用其他邮箱注册'),
-          ),
-        ],
-      ),
+        ),
+        const SizedBox(height: 16),
+        _Hero(
+          title: '可前往登录',
+          subtitle: '账户请求已处理完成，全程无需查收验证邮件。现在可以使用 $email 和密码直接登录应用。',
+          centered: true,
+        ),
+        const AccountNotice('若该邮箱此前已注册，原账户密码、用户名与空间资料均保持不变；新创建的账户现已立即可用。'),
+        const SizedBox(height: 20),
+        FilledButton(
+          onPressed: () => Navigator.of(context).pop(email),
+          child: const Text('前往登录'),
+        ),
+        TextButton(
+          onPressed: () => Navigator.of(context).pop(''),
+          child: const Text('使用其他邮箱注册'),
+        ),
+      ],
     );
   }
 }
