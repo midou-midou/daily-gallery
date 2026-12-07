@@ -312,11 +312,11 @@ class _AuthScreenState extends State<LoginScreen> {
                 ),
               _Field(
                 label: '密码',
-                hint: _register ? '至少 15 个字符' : '请输入登录密码',
+                hint: _register ? '至少 10 个字符' : '请输入登录密码',
                 controller: _password,
                 secret: true,
                 helper: _register
-                    ? '至少 15 个字符且不超过 72 个 UTF-8 字节，允许空格与中文，不强制大小写混合。'
+                    ? '至少 10 个字符且不超过 72 个 UTF-8 字节，允许空格与中文，不强制大小写混合。'
                     : null,
                 counter: _register
                     ? (value) =>
@@ -330,9 +330,9 @@ class _AuthScreenState extends State<LoginScreen> {
                 validate: (value) {
                   if (value.isEmpty) return '请输入密码';
                   if (_register &&
-                      (value.runes.length < 15 ||
+                      (value.runes.length < 10 ||
                           utf8.encode(value).length > 72)) {
-                    return '密码须至少 15 个字符且不超过 72 个 UTF-8 字节';
+                    return '密码须至少 10 个字符且不超过 72 个 UTF-8 字节';
                   }
                   return null;
                 },

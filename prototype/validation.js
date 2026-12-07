@@ -123,11 +123,11 @@
     if (CONTROL_CHAR_RE.test(value)) {
       return { valid: false, code: 'INVALID_PASSWORD', message: '密码不能包含控制字符', codePoints, bytes };
     }
-    if (codePoints < 15) {
+    if (codePoints < 10) {
       return {
         valid: false,
         code: 'PASSWORD_TOO_SHORT',
-        message: '密码至少15个字符，且不能超过72个UTF-8字节',
+        message: '密码至少10个字符，且不能超过72个UTF-8字节',
         codePoints,
         bytes,
       };
@@ -136,7 +136,7 @@
       return {
         valid: false,
         code: 'PASSWORD_TOO_LONG',
-        message: '密码至少15个字符，且不能超过72个UTF-8字节',
+        message: '密码至少10个字符，且不能超过72个UTF-8字节',
         codePoints,
         bytes,
       };
