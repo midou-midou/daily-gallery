@@ -1,41 +1,14 @@
-# 注册数据模型
+# 002 数据模型
 
-与现有users.id/Auth subject关联，不改旧照片外键；时间UTC，主键UUID。
+| 实体 | 字段与约束 | 生命周期 |
+|---|---|---|
+| 注册表单 | 邮箱、用户名、密码、确认密码，以及编辑、错误、可见性和提交状态。校验见[契约](contracts/validation.md)。 | 页面内持有密码，离开、销毁或完成时清空。重试可重填，重启后不恢复密码。 |
+| Auth 身份 | Supabase UUID、唯一规范化邮箱、Auth 管理的密码凭据。新建身份带仅管理员写入的注册关联标记。 | 创建一次。旧身份沿用 UUID 和凭据。邮箱所有权未通过本流程验证。 |
+| 应用资料 | `users.id` 对应 Auth UUID，`display_name` 为校验后的用户名。使用 `text`，用户名允许重名。 | 由同一注册意图幂等写入。完整后才允许会话交付和应用访问。旧资料不得被注册或登录覆盖。 |
+| 注册意图 | 规范化邮箱、首个已受理用户名、随机关联标记、可空 Auth UUID、状态、租约版本、时间戳。邮箱键唯一，关联标记唯一。 | 待创建 → 身份已关联 → 资料就绪。故障保留可恢复阶段。如果确认属于既有身份，标记已完成并保留其原资料。 |
+| 幂等请求 | 随机键、对应规范化邮箱和用户名、意图引用、有效期。 | 同键同输入继续推进意图。同键改邮箱或用户名返回冲突。新键无法覆盖同邮箱已建身份。 |
+| 登录表单和会话 | 邮箱、原样密码、请求状态。会话沿用 Supabase access/refresh token，绑定原 Auth UUID。 | 通过认证和资料门禁后才存入现有安全会话存储。密码仅留在当前交互内。 |
 
-## 瞬态表单
+以版本化迁移解除旧用户名码点上限，保留非空约束。迁移先检查旧账户邮箱规范化冲突和资料完整性，有冲突停止并保留原数据。已有密码账户直接使用其原资料。若已有资料缺失，只能使用与同一 Auth UUID 绑定的可信旧资料或已证明归属的注册意图补齐。旧机制中未完成的注册仅在已有可信归属关联时接续，不能根据邮箱直接认领。旧邮件发送任务停用后清理，保留仍可恢复的非敏感注册状态。
 
-email、username、password、password_confirmation、touched/errors、两个visibility开关、submitting和结果状态。除email/username可在当前页保留外，密码仅存当前表单生命周期；离开注册页（含去确认页）清空。receipt可用平台安全存储保存24h用于确认恢复，不能保存密码、确认密码或OTP。
-
-## RegistrationIntent（应用私有表）
-
-- id UUID，email_key ASCII小写邮箱，唯一；candidate_user_id UUID，在调用Auth前持久生成，unique。
-- requested_username（按规则trim后2–30 grapheme），registration_nonce（服务端随机操作标识）、state、profile_ready_at?、auth_created_at?、last_error_code?、lease_until?、created_at/updated_at。
-- state: prepared → identity_created → profile_ready → confirmation_requested → completed；依赖临时失败记录retryable_error并保留恢复阶段；遇到既有邮箱不同identity → existing_noop，不写旧身份或资料。
-- 不保存password/confirmation/OTP/请求body；首次成功身份创建后，不改变requested_username或凭据。首次外部调用前失败可在本人重新提交时以当前瞬态密码继续；外部结果未知必须先查candidate_user_id，不能用新密码执行update。
-- GORM以email_key唯一插入取得协调行，短事务认领有界lease，外部HTTP在事务外；租约恢复通过candidate_user_id查询Auth，核对服务器app_metadata.registration_id及邮箱。另一个邮箱占用目标ID或元数据不匹配时fail-closed，不合并。
-- identity_created后的username仅由intent首次值创建users行，不能用重复请求body改资料。所有状态变动有条件更新，租约失效旧worker不得覆盖新结果。
-
-## RegistrationReceipt
-
-- id、token_hash（至少256位随机token的hash）、intent_id?、email_key、created_at、expires_at（24h）、last_resend_at?；新邮箱/既有邮箱均生成同形receipt。
-- 客户端不得得知intent_id/user_id/exists。GET统一受理状态，既有邮箱返回相同结果；token为能力秘密，no-store，日志禁写。
-- 幂等键UUID作用于初始提交，receipt重放使用服务端HMAC派生同一随机外观token，密钥运行时注入；表中仅存hash及派生版本，不明文保存token。相同key绑定规范化email和username，改变二者返回409（仅键冲突，不反映账户存在性）；不持久化密码摘要作请求指纹。
-- 成功后清理临时错误、24h后销毁receipt；intent已完成保留最少关联字段用于旧幂等保护及邮箱协调，不保留敏感body。
-
-## UserProfile（既有users）
-
-id严格等于Auth ID；display_name映射注册username，重复用户名允许，不建唯一索引。仅本次确认由intent创建的新身份可插入注册资料；已有users行永不由注册覆盖。旧用户名原值不重写；2–30 grapheme规则仅施加新注册。现有users.display_name的80码点CHECK与新规则不兼容，必须通过版本化迁移删除该上限，保留text、NOT NULL和非空约束（char_length(btrim(display_name)) >= 1）；不得裁切用户名、改动UUID或重建用户。迁移前识别真实CHECK名称，按实际定义审阅后替换，不删除无关约束。完整2–30字形/字符规则由Go权威校验保证，数据库不伪造char_length等价字形计数。
-
-该变更列入supabase/migrations/202611100001_registration.sql，在首次注册资料插入前生效；测试包含30个家庭Emoji（总码点>80）完整写入与旧用户名/照片外键保留。回滚不得自动恢复80上限；如新数据已超出旧约束，必须先做兼容性评估，不截断用户数据。新users行缺失时使用GORM OnConflict DoNothing恢复并复查ID/原intent资料，禁止每个鉴权请求upsert覆盖。
-
-## AuthIdentity（外部管理）
-
-Supabase保存邮箱、密码hash、email_confirmed_at与稳定ID，应用不直接写auth.users。新身份Admin create以email_confirm=false，app_metadata.registration_id仅服务器设置。公共user_metadata不是验证/权限依据。
-
-## 门禁与恢复
-
-- 注册成功受理不建立已登录session。SDK验证email OTP后，Go读取可信Auth用户确认email_confirmed_at非空，并检查本地profile ready。验证状态不能取自用户可写metadata。
-- profile失败可通过后端已记录intent自动恢复；JWT已验证但profile未ready返回503 PROFILE_PENDING，客户端保留session但不展示空间，重试bootstrap。
-- 重复未确认账号也不能改密码/用户名；注册路径只resend signup，不调用MagicLink。现有OTP登录对已验证身份保持；未确认身份导向signup confirmation。
-- 网络断开、服务崩溃或重启后，凭candidate UUID+nonce恢复外部成功结果。未成功且缺瞬态密码时等待重新填写，不从磁盘还原密码。确认页无条件提供返回填写入口，同key重提必须检查并恢复prepared/retryable_error阶段，不能因receipt已存在直接短路返回202。候选身份不存在且租约可领取时才以本次内存密码创建；候选已存在则核验邮箱/nonce后恢复资料/确认，不改变其密码。provider结果仍未知时保持通用受理，不盲目创建另一个UUID。新旧邮箱得到相同操作入口与提示。
-- 全局Auth/DB故障返回依赖不可用；单账户重复分支不可作为对外错误差异。无法确保不泄漏的局部状态只显示通用202，并允许receipt重发或返回登录。
+持久化意图和请求记录不含明文密码、确认密码或完整请求体。短事务内锁定邮箱意图，外部调用放在事务外，以租约版本防止过期执行方提交状态。资料创建和意图完成同事务，更新检查 Auth UUID 一致。若 Auth 尚无身份，重试用本次内存密码继续。若身份已关联，恢复仅补资料。

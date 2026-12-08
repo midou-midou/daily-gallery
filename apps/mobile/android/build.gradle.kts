@@ -60,8 +60,9 @@ tasks.register<Delete>("clean") {
 // workmanager_android compiles Java at 1.8 but Kotlin defaults to the Gradle
 // JVM target; align the Java side with Kotlin instead of downgrading Kotlin.
 gradle.projectsEvaluated {
+    val jvmTarget = JavaVersion.current().toString()
     findProject(":workmanager_android")?.tasks?.withType(JavaCompile::class.java)?.configureEach {
-        sourceCompatibility = JavaVersion.VERSION_21.toString()
-        targetCompatibility = JavaVersion.VERSION_21.toString()
+        sourceCompatibility = jvmTarget
+        targetCompatibility = jvmTarget
     }
 }
